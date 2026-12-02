@@ -1529,3 +1529,89 @@ export function rollQualityStars(params: {
   if (roll < silverChance) return 2;
   return 1;
 }
+
+// ============================================================================
+// CONSTANTES CENTRALIZADAS DE PREÇOS, PALETAS E NAVEGAÇÃO DE MODAIS
+// ============================================================================
+
+export type GameModalTab =
+  | 'market'
+  | 'barn'
+  | 'artisan'
+  | 'staff'
+  | 'orders'
+  | 'customize'
+  | 'settings'
+  | 'merchant'
+  | 'sleep';
+
+export type ActiveModal = GameModalTab | 'mine' | 'fishing' | 'workbench' | null;
+
+export const WATERING_CAN_PRICES = [0, 180, 480] as const;
+export const SICKLE_PRICES = [0, 220, 560] as const;
+export const TRACTOR_PRICES = [650, 1400, 2800] as const;
+export const LOT_PRICES = [0, 320, 750, 1500] as const;
+
+export const WALL_COLORS = [
+  { hex: '#de9747', name: 'Cedro Dourado' },
+  { hex: '#d8c5a3', name: 'Creme Colonial' },
+  { hex: '#8fb493', name: 'Verde Sálvia' },
+  { hex: '#83a4c4', name: 'Azul Fazenda' },
+  { hex: '#c87264', name: 'Terracota' },
+  { hex: '#a47d55', name: 'Nogueira' },
+] as const;
+
+export const ROOF_COLORS = [
+  { hex: '#bf3b21', name: 'Telha Vermelha' },
+  { hex: '#2e6f56', name: 'Verde Musgo' },
+  { hex: '#385682', name: 'Azul Ardósia' },
+  { hex: '#634632', name: 'Castanho Rústico' },
+  { hex: '#7a4264', name: 'Vinho Imperial' },
+  { hex: '#434a54', name: 'Grafite Escuro' },
+] as const;
+
+export const FENCE_COLORS = [
+  { hex: '#b86f30', name: 'Pinho Clássico' },
+  { hex: '#e2d7c5', name: 'Branco Fazenda' },
+  { hex: '#6e4726', name: 'Carvalho Escuro' },
+  { hex: '#9c4332', name: 'Celeiro Vermelho' },
+] as const;
+
+export const SHIRT_COLORS = [
+  { hex: '#d9483b', name: 'Vermelho Celeiro' },
+  { hex: '#3b82f6', name: 'Azul Céu' },
+  { hex: '#16a34a', name: 'Verde Musgo' },
+  { hex: '#eab308', name: 'Amarelo Trigo' },
+  { hex: '#9333ea', name: 'Roxo Uva' },
+  { hex: '#ea580c', name: 'Laranja Abóbora' },
+  { hex: '#ec4899', name: 'Rosa Morango' },
+  { hex: '#334155', name: 'Cinza Carvão' },
+] as const;
+
+export const OVERALL_COLORS = [
+  { hex: '#2d5fa8', name: 'Jeans Clássico' },
+  { hex: '#1e3a8a', name: 'Índigo Escuro' },
+  { hex: '#573a24', name: 'Couro Marrom' },
+  { hex: '#374151', name: 'Grafite' },
+  { hex: '#166534', name: 'Verde Floresta' },
+  { hex: '#7c2d12', name: 'Terracota' },
+] as const;
+
+export const HAT_COLORS = [
+  { hex: '#d49a42', name: 'Palha Dourada' },
+  { hex: '#e5c07b', name: 'Palha Clara' },
+  { hex: '#854d0e', name: 'Couro Cowboy' },
+  { hex: '#451a03', name: 'Castanho Escuro' },
+  { hex: '#991b1b', name: 'Feltro Carmesim' },
+  { hex: '#1e40af', name: 'Azul Marinho' },
+] as const;
+
+export const SKIN_COLORS = [
+  { hex: '#fde2c8', name: 'Tom 1' },
+  { hex: '#f7c6a0', name: 'Tom 2' },
+  { hex: '#e0a375', name: 'Tom 3' },
+  { hex: '#c68252', name: 'Tom 4' },
+  { hex: '#8d5524', name: 'Tom 5' },
+  { hex: '#5c3818', name: 'Tom 6' },
+] as const;
+

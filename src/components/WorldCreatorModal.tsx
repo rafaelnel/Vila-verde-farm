@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { SaveSlotMeta, WorldBiome, WorldConfig } from '../types';
+import {
+  HAT_COLORS,
+  OVERALL_COLORS,
+  SHIRT_COLORS,
+  SKIN_COLORS,
+  SaveSlotMeta,
+  WorldBiome,
+  WorldConfig,
+} from '../types';
 import {
   BIOME_INFO,
   WORLD_COLS,
@@ -35,43 +43,10 @@ interface WorldCreatorModalProps {
   onCreateWorld: (config: WorldConfig) => void;
 }
 
-const SHIRT_COLORS = [
-  { name: 'Vermelho Campo', hex: '#d9483b' },
-  { name: 'Verde Musgo', hex: '#2e8b57' },
-  { name: 'Azul Céu', hex: '#2563eb' },
-  { name: 'Mostarda', hex: '#d97706' },
-  { name: 'Violeta', hex: '#7c3aed' },
-  { name: 'Rosa Cereja', hex: '#db2777' },
-];
-
-const OVERALL_COLORS = [
-  { name: 'Jeans Clássico', hex: '#2d5fa8' },
-  { name: 'Marrom Terra', hex: '#7c4520' },
-  { name: 'Verde Floresta', hex: '#1e5e32' },
-  { name: 'Grafite', hex: '#334155' },
-  { name: 'Vinho Rústico', hex: '#7f1d1d' },
-];
-
-const HAT_COLORS = [
-  { name: 'Palha Dourada', hex: '#d49a42' },
-  { name: 'Trigo Claro', hex: '#eab308' },
-  { name: 'Couro Castanho', hex: '#854d0e' },
-  { name: 'Verde Caçador', hex: '#166534' },
-  { name: 'Vermelho Festa', hex: '#b91c1c' },
-];
-
-const SKIN_COLORS = [
-  { name: 'Pêssego Claro', hex: '#fde2c8' },
-  { name: 'Dourado Sol', hex: '#f7c6a0' },
-  { name: 'Moreno Médio', hex: '#d69568' },
-  { name: 'Canela', hex: '#a6683c' },
-  { name: 'Ébano', hex: '#693c20' },
-];
-
 const ColorPickerRow: React.FC<{
   label: string;
   value: string;
-  presets: { name: string; hex: string }[];
+  presets: readonly { name: string; hex: string }[];
   onChange: (hex: string) => void;
 }> = ({ label, value, presets, onChange }) => (
   <div>

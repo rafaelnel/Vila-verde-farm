@@ -194,10 +194,9 @@ function migrateGameState(rawState: GameState): GameState {
     ...(rawState.inventory || {}),
   };
 
-  // Mantém fishInventory sincronizado com os peixes no inventário principal
+  // Fonte única para peixes: state.inventory[fishId] (migra saves antigos que tinham fishInventory)
   (Object.keys(FISH_DEFS) as FishId[]).forEach((fId) => {
     const qty = Math.max(migratedFishInv[fId] || 0, migratedInventory[fId] || 0);
-    migratedFishInv[fId] = qty;
     migratedInventory[fId] = qty;
   });
 
@@ -267,7 +266,6 @@ function migrateGameState(rawState: GameState): GameState {
     siloCapacity: stDef.siloCapacity,
     world: { ...DEFAULT_WORLD_CONFIG, ...(rawState.world || {}) },
     inventory: migratedInventory,
-    fishInventory: migratedFishInv,
     marketMultipliers: {
       ...freshMults.multipliers,
       ...(rawState.marketMultipliers || {}),
@@ -744,7 +742,6 @@ export function createInitialGameState(worldConfig?: Partial<WorldConfig>): Game
       strawberry_pie: 0,
       ...DEFAULT_FISH_INVENTORY,
     },
-    fishInventory: { ...DEFAULT_FISH_INVENTORY },
     ores: { ...DEFAULT_ORES },
     sprinklers: {
       placed: [],

@@ -158,9 +158,8 @@ export const FishingModal: React.FC<FishingModalProps> = ({
   if (!isOpen) return null;
 
   const hoursLeft = Math.max(0, DAY_END_HOUR - state.hour);
-  const fishInv = state.fishInventory || ({} as Record<FishId, number>);
   const caughtSpeciesList = (Object.keys(FISH_DEFS) as FishId[]).filter(
-    (id) => (state.inventory[id] || fishInv[id] || 0) > 0
+    (id) => (state.inventory[id] || 0) > 0
   );
 
   const startCasting = () => {

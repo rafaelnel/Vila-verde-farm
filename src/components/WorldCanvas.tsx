@@ -9,6 +9,7 @@ import {
   GROVE_DEFS,
   GameState,
   GroveType,
+  LOT_PRICES,
   MachineType,
   PRODUCTS,
   PlotActionEffect,
@@ -57,6 +58,7 @@ import {
   drawWorldProp,
 } from '../game/pixelSprites';
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { sound } from '../audio';
 
 interface WorldCanvasProps {
   world: GeneratedWorld;
@@ -66,6 +68,11 @@ interface WorldCanvasProps {
   plotEffects: PlotActionEffect[];
   constructionAnims: ConstructionAnimEvent[];
   playerAction: { type: CharacterActionType; label?: string } | null;
+  onHoverCaptionChange?: (caption: string | null) => void;
+  isSleeping?: boolean;
+  sleepSequenceId?: number;
+  onSleepMidnightRollover?: () => void;
+  onSleepAnimationComplete?: () => void;
   onPlotAction: (plotId: number, clientX: number, clientY: number) => void;
   onUnlockLot: (lotIndex: number) => void;
   onBuildingClick: (building: WorldBuilding, clientX: number, clientY: number) => void;
@@ -114,6 +121,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   plotEffects,
   constructionAnims,
   playerAction,
+  onHoverCaptionChange,
+  isSleeping = false,
+  sleepSequenceId = 0,
+  onSleepMidnightRollover,
+  onSleepAnimationComplete,
   onPlotAction,
   onUnlockLot,
   onBuildingClick,
@@ -131,6 +143,40 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   const constructionAnimsRef = useRef<ConstructionAnimEvent[]>(constructionAnims);
   const playerActionRef = useRef<{ type: CharacterActionType; label?: string } | null>(playerAction);
   const onStaffExecuteRef = useRef(onStaffExecuteTask);
+  const isSleepingRef = useRef<boolean>(isSleeping);
+  const onSleepMidnightRolloverRef = useRef(onSleepMidnightRollover);
+  const onSleepAnimationCompleteRef = useRef(onSleepAnimationComplete);
+  const sleepCutsceneRef = useRef<{
+    active: boolean;
+    phase: 'walk_to_door' | 'open_door_enter' | 'night_pass' | 'open_door_exit';
+    phaseTime: number;
+    doorOpen: number;
+    windowsLit: boolean;
+    farmerAlpha: number;
+    farmerHidden: boolean;
+    rolledOver: boolean;
+    startHour: number;
+    displayHour: number;
+    enterDoorPlayed: boolean;
+    exitDoorPlayed: boolean;
+    morningPlayed: boolean;
+    walkSpeed: number;
+  }>({
+    active: false,
+    phase: 'walk_to_door',
+    phaseTime: 0,
+    doorOpen: 0,
+    windowsLit: false,
+    farmerAlpha: 1,
+    farmerHidden: false,
+    rolledOver: false,
+    startHour: 18,
+    displayHour: 18,
+    enterDoorPlayed: false,
+    exitDoorPlayed: false,
+    morningPlayed: false,
+    walkSpeed: 7.5,
+  });
   const scaredCrowsRef = useRef<
     { id: string; tx: number; ty: number; startedAt: number; duration: number }[]
   >([]);
@@ -162,12 +208,26 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   constructionAnimsRef.current = constructionAnims;
   playerActionRef.current = playerAction;
   onStaffExecuteRef.current = onStaffExecuteTask;
+  isSleepingRef.current = isSleeping;
+  onSleepMidnightRolloverRef.current = onSleepMidnightRollover;
+  onSleepAnimationCompleteRef.current = onSleepAnimationComplete;
 
   const [zoom, setZoom] = useState<number>(0.75);
   const zoomRef = useRef<number>(0.75);
   zoomRef.current = zoom;
 
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+  const onHoverCaptionChangeRef = useRef(onHoverCaptionChange);
+  onHoverCaptionChangeRef.current = onHoverCaptionChange;
+
+  useEffect(() => {
+    const text = hoverInfo
+      ? hoverInfo.subtitle
+        ? `${hoverInfo.title} · ${hoverInfo.subtitle}`
+        : hoverInfo.title
+      : null;
+    onHoverCaptionChangeRef.current?.(text);
+  }, [hoverInfo]);
 
   const clampZoom = (val: number) => Math.max(0.25, Math.min(2.2, Number(val.toFixed(2))));
 
@@ -270,19 +330,74 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     playerRef.current.y = world.spawnY;
     playerRef.current.targetX = null;
     playerRef.current.targetY = null;
+    sleepCutsceneRef.current.active = false;
+    sleepCutsceneRef.current.doorOpen = 0;
+    sleepCutsceneRef.current.windowsLit = false;
+    sleepCutsceneRef.current.farmerAlpha = 1;
+    sleepCutsceneRef.current.farmerHidden = false;
   }, [world]);
+
+  // Disparar a sequência cinematográfica de dormir (andar até a porta -> abrir e entrar -> anoitecer/amanhecer -> sair de manhã)
+  useEffect(() => {
+    if (!sleepSequenceId) return;
+    const fh = worldRef.current.buildings.find((b) => b.id === 'farmhouse') || { tx: 10, ty: 2 };
+    const doorX = fh.tx + 117 / TILE_PX;
+    const porchY = fh.ty + 3.85;
+    const dist = Math.hypot(doorX - playerRef.current.x, porchY - playerRef.current.y);
+    const startH = stateRef.current.hour;
+
+    keysRef.current.clear();
+    isPointerDownRef.current = false;
+    lastDragPlotRef.current = null;
+    hoverTileRef.current = null;
+    setHoverInfo(null);
+    playerRef.current.targetX = null;
+    playerRef.current.targetY = null;
+
+    sleepCutsceneRef.current = {
+      active: true,
+      phase: 'walk_to_door',
+      phaseTime: 0,
+      doorOpen: 0,
+      windowsLit: false,
+      farmerAlpha: 1,
+      farmerHidden: false,
+      rolledOver: false,
+      startHour: startH,
+      displayHour: startH,
+      enterDoorPlayed: false,
+      exitDoorPlayed: false,
+      morningPlayed: false,
+      walkSpeed: Math.max(7.2, Math.min(22, dist / 1.05)),
+    };
+  }, [sleepSequenceId]);
 
   const cameraRef = useRef({ x: 0, y: 0 });
   const keysRef = useRef<Set<string>>(new Set());
   const hoverTileRef = useRef<{ tx: number; ty: number } | null>(null);
+  const clickedTileRef = useRef<{ tx: number; ty: number } | null>(null);
+  const lastPointerTypeRef = useRef<string>('mouse');
   const isPointerDownRef = useRef<boolean>(false);
   const lastDragPlotRef = useRef<number | null>(null);
 
-  // Capturar teclado WASD / Setas para andar livremente pelo mundo
+  // Capturar teclado WASD / Setas para andar livremente pelo mundo e +/- para Zoom
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        setZoom((z) => clampZoom(z + 0.12));
+        return;
+      }
+      if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        setZoom((z) => clampZoom(z - 0.12));
+        return;
+      }
+
+      if (sleepCutsceneRef.current.active || isSleepingRef.current) return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         keysRef.current.add(k);
@@ -311,6 +426,51 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [onPlotAction]);
+
+  // Suporte robusto de Zoom por Scroll do Mouse / Trackpad e Pinça (Touch) no Canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const step = Math.abs(e.deltaY) < 20 ? 0.05 : 0.1;
+      const delta = e.deltaY > 0 ? -step : step;
+      setZoom((z) => clampZoom(z + delta));
+    };
+
+    let lastPinchDist: number | null = null;
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (lastPinchDist !== null) {
+          const diff = (dist - lastPinchDist) * 0.004;
+          if (Math.abs(diff) > 0.005) {
+            setZoom((z) => clampZoom(z + diff));
+          }
+        }
+        lastPinchDist = dist;
+      }
+    };
+    const onTouchEnd = () => {
+      lastPinchDist = null;
+    };
+
+    canvas.addEventListener('wheel', onNativeWheel, { passive: false });
+    canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+    canvas.addEventListener('touchend', onTouchEnd);
+    canvas.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      canvas.removeEventListener('wheel', onNativeWheel);
+      canvas.removeEventListener('touchmove', onTouchMove);
+      canvas.removeEventListener('touchend', onTouchEnd);
+      canvas.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, []);
 
   // Converter coordenadas de mouse para tile do mundo
   const screenToTile = (clientX: number, clientY: number) => {
@@ -535,11 +695,15 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (sleepCutsceneRef.current.active || isSleepingRef.current) return;
     const hit = screenToTile(e.clientX, e.clientY);
     if (!hit) return;
 
+    lastPointerTypeRef.current = e.pointerType || 'mouse';
     isPointerDownRef.current = true;
     const { tx, ty, worldTileX, worldTileY } = hit;
+    clickedTileRef.current = { tx, ty };
+    hoverTileRef.current = { tx, ty };
 
     // PRIORIDADE 0.1: Verificar PRIMEIRO se o clique atingiu a hitbox generosa de um Corvo ativo!
     const activeCrows = stateRef.current.dynamicEvents?.crows || [];
@@ -624,6 +788,15 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (sleepCutsceneRef.current.active || isSleepingRef.current) {
+      hoverTileRef.current = null;
+      clickedTileRef.current = null;
+      return;
+    }
+    lastPointerTypeRef.current = e.pointerType || 'mouse';
+    if (e.pointerType !== 'mouse' && !isPointerDownRef.current) {
+      return;
+    }
     const hit = screenToTile(e.clientX, e.clientY);
     if (!hit) {
       hoverTileRef.current = null;
@@ -641,6 +814,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         const plot = stateRef.current.plots[plotCoord.plotId];
         if (plot.unlocked) {
           lastDragPlotRef.current = plotCoord.plotId;
+          clickedTileRef.current = { tx: hit.tx, ty: hit.ty };
           playerRef.current.targetX = hit.tx + 0.5;
           playerRef.current.targetY = hit.ty + 0.8;
           onPlotAction(plotCoord.plotId, e.clientX, e.clientY);
@@ -649,9 +823,22 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     isPointerDownRef.current = false;
     lastDragPlotRef.current = null;
+    if (e.pointerType !== 'mouse' && playerRef.current.targetX === null) {
+      hoverTileRef.current = null;
+      clickedTileRef.current = null;
+      setHoverInfo(null);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    isPointerDownRef.current = false;
+    lastDragPlotRef.current = null;
+    hoverTileRef.current = null;
+    clickedTileRef.current = null;
+    setHoverInfo(null);
   };
 
   // Loop de renderização 60fps no Canvas 2D
@@ -893,152 +1080,309 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       const st = stateRef.current;
       const w = worldRef.current;
       const p = playerRef.current;
+      const sc = sleepCutsceneRef.current;
+      const fh = w.buildings.find((b) => b.id === 'farmhouse') || { tx: 10, ty: 2, w: 6, h: 4 };
+      const fhDoorX = fh.tx + 117 / TILE_PX;
+      const fhPorchY = fh.ty + 3.85;
+      const fhInsideY = fh.ty + 3.05;
+      const fhExitY = fh.ty + 4.65;
 
-      // 1. Atualizar movimento do fazendeiro (Teclado ou Clique)
-      let vx = 0;
-      let vy = 0;
-      const keys = keysRef.current;
-      if (keys.has('w') || keys.has('arrowup')) vy -= 1;
-      if (keys.has('s') || keys.has('arrowdown')) vy += 1;
-      if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
-      if (keys.has('d') || keys.has('arrowright')) vx += 1;
+      // 1. Atualizar movimento do fazendeiro (Cutscene de Sono ou Teclado/Clique)
+      if (sc.active) {
+        sc.phaseTime += dt;
+        if (sc.phase === 'walk_to_door') {
+          const dx = fhDoorX - p.x;
+          const dy = fhPorchY - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.12) {
+            const step = Math.min(dist, sc.walkSpeed * dt);
+            p.x += (dx / dist) * step;
+            p.y += (dy / dist) * step;
+            p.isMoving = true;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              p.dir = dx < 0 ? 'left' : 'right';
+            } else {
+              p.dir = dy < 0 ? 'up' : 'down';
+            }
+          } else {
+            p.x = fhDoorX;
+            p.y = fhPorchY;
+            p.dir = 'up';
+            p.isMoving = false;
+            sc.phase = 'open_door_enter';
+            sc.phaseTime = 0;
+          }
+        } else if (sc.phase === 'open_door_enter') {
+          if (!sc.enterDoorPlayed) {
+            sc.enterDoorPlayed = true;
+            sound.playDoor();
+          }
+          if (sc.phaseTime < 0.34) {
+            sc.doorOpen = Math.min(1, sc.phaseTime / 0.34);
+            p.dir = 'up';
+            p.isMoving = false;
+          } else if (sc.phaseTime < 0.76) {
+            sc.doorOpen = 1;
+            const u = (sc.phaseTime - 0.34) / 0.42;
+            p.x = fhDoorX;
+            p.y = fhPorchY + (fhInsideY - fhPorchY) * u;
+            p.dir = 'up';
+            p.isMoving = true;
+            sc.farmerAlpha = Math.max(0, 1 - Math.max(0, (u - 0.3) / 0.7));
+          } else if (sc.phaseTime < 1.08) {
+            sc.farmerHidden = true;
+            sc.farmerAlpha = 0;
+            p.isMoving = false;
+            const closeU = (sc.phaseTime - 0.76) / 0.28;
+            sc.doorOpen = Math.max(0, 1 - closeU);
+            if (sc.phaseTime >= 0.9) {
+              sc.windowsLit = true;
+            }
+          } else {
+            sc.doorOpen = 0;
+            sc.farmerHidden = true;
+            sc.windowsLit = true;
+            sc.phase = 'night_pass';
+            sc.phaseTime = 0;
+          }
+        } else if (sc.phase === 'night_pass') {
+          const nightDuration = 3.0;
+          const t = Math.min(1, sc.phaseTime / nightDuration);
+          const totalHours = 24 - sc.startHour + 6;
+          sc.displayHour = (sc.startHour + t * totalHours) % 24;
 
-      const moveSpeed = 5.4;
-
-      if (vx !== 0 || vy !== 0) {
-        const len = Math.hypot(vx, vy);
-        vx /= len;
-        vy /= len;
-        p.isMoving = true;
-      } else if (p.targetX !== null && p.targetY !== null) {
-        const dx = p.targetX - p.x;
-        const dy = p.targetY - p.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 0.14) {
-          vx = dx / dist;
-          vy = dy / dist;
-          p.isMoving = true;
-        } else {
-          p.targetX = null;
-          p.targetY = null;
-          p.isMoving = false;
+          if (t >= 0.5 && !sc.rolledOver) {
+            sc.rolledOver = true;
+            onSleepMidnightRolloverRef.current?.();
+          }
+          if (t >= 0.76 && !sc.morningPlayed) {
+            sc.morningPlayed = true;
+            sc.windowsLit = false;
+            sound.playMorning();
+          }
+          if (t >= 1) {
+            p.x = fhDoorX;
+            p.y = fhInsideY;
+            p.dir = 'down';
+            p.isMoving = false;
+            sc.farmerHidden = false;
+            sc.farmerAlpha = 0;
+            sc.windowsLit = false;
+            sc.phase = 'open_door_exit';
+            sc.phaseTime = 0;
+          }
+        } else if (sc.phase === 'open_door_exit') {
+          if (!sc.exitDoorPlayed) {
+            sc.exitDoorPlayed = true;
+            sound.playDoor();
+          }
+          if (sc.phaseTime < 0.32) {
+            sc.doorOpen = Math.min(1, sc.phaseTime / 0.32);
+            p.x = fhDoorX;
+            p.y = fhInsideY;
+            p.dir = 'down';
+            p.isMoving = false;
+            sc.farmerAlpha = 0;
+          } else if (sc.phaseTime < 0.88) {
+            sc.doorOpen = 1;
+            const u = (sc.phaseTime - 0.32) / 0.56;
+            p.x = fhDoorX;
+            p.y = fhInsideY + (fhExitY - fhInsideY) * u;
+            p.dir = 'down';
+            p.isMoving = true;
+            sc.farmerAlpha = Math.min(1, u / 0.42);
+          } else if (sc.phaseTime < 1.18) {
+            p.x = fhDoorX;
+            p.y = fhExitY;
+            p.dir = 'down';
+            p.isMoving = false;
+            sc.farmerAlpha = 1;
+            sc.doorOpen = Math.max(0, 1 - (sc.phaseTime - 0.88) / 0.28);
+          } else {
+            sc.active = false;
+            sc.doorOpen = 0;
+            sc.windowsLit = false;
+            sc.farmerAlpha = 1;
+            sc.farmerHidden = false;
+            p.x = fhDoorX;
+            p.y = fhExitY;
+            p.dir = 'down';
+            p.isMoving = false;
+            onSleepAnimationCompleteRef.current?.();
+          }
         }
       } else {
-        p.isMoving = false;
-      }
+        let vx = 0;
+        let vy = 0;
+        const keys = keysRef.current;
+        if (keys.has('w') || keys.has('arrowup')) vy -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) vy += 1;
+        if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
+        if (keys.has('d') || keys.has('arrowright')) vx += 1;
 
-      if (p.isMoving) {
-        if (Math.abs(vx) > Math.abs(vy)) {
-          p.dir = vx < 0 ? 'left' : 'right';
+        const moveSpeed = 5.4;
+
+        if (vx !== 0 || vy !== 0) {
+          const len = Math.hypot(vx, vy);
+          vx /= len;
+          vy /= len;
+          p.isMoving = true;
+        } else if (p.targetX !== null && p.targetY !== null) {
+          const dx = p.targetX - p.x;
+          const dy = p.targetY - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.14) {
+            vx = dx / dist;
+            vy = dy / dist;
+            p.isMoving = true;
+          } else {
+            p.targetX = null;
+            p.targetY = null;
+            p.isMoving = false;
+            if (
+              lastPointerTypeRef.current !== 'mouse' ||
+              (hoverTileRef.current &&
+                clickedTileRef.current &&
+                hoverTileRef.current.tx === clickedTileRef.current.tx &&
+                hoverTileRef.current.ty === clickedTileRef.current.ty)
+            ) {
+              hoverTileRef.current = null;
+              setHoverInfo(null);
+            }
+            clickedTileRef.current = null;
+          }
         } else {
-          p.dir = vy < 0 ? 'up' : 'down';
+          p.isMoving = false;
         }
 
-        const nextX = Math.max(1.5, Math.min(WORLD_COLS - 1.5, p.x + vx * moveSpeed * dt));
-        const nextY = Math.max(2.0, Math.min(WORLD_ROWS - 1.5, p.y + vy * moveSpeed * dt));
+        if (p.isMoving) {
+          if (Math.abs(vx) > Math.abs(vy)) {
+            p.dir = vx < 0 ? 'left' : 'right';
+          } else {
+            p.dir = vy < 0 ? 'up' : 'down';
+          }
 
-        const targetTile = w.tiles[Math.floor(nextY)]?.[Math.floor(nextX)];
-        if (targetTile !== 'water') {
-          p.x = nextX;
-          p.y = nextY;
-        } else {
-          p.targetX = null;
-          p.targetY = null;
+          const nextX = Math.max(1.5, Math.min(WORLD_COLS - 1.5, p.x + vx * moveSpeed * dt));
+          const nextY = Math.max(2.0, Math.min(WORLD_ROWS - 1.5, p.y + vy * moveSpeed * dt));
+
+          const targetTile = w.tiles[Math.floor(nextY)]?.[Math.floor(nextX)];
+          if (targetTile !== 'water') {
+            p.x = nextX;
+            p.y = nextY;
+          } else {
+            p.targetX = null;
+            p.targetY = null;
+            if (
+              lastPointerTypeRef.current !== 'mouse' ||
+              (hoverTileRef.current &&
+                clickedTileRef.current &&
+                hoverTileRef.current.tx === clickedTileRef.current.tx &&
+                hoverTileRef.current.ty === clickedTileRef.current.ty)
+            ) {
+              hoverTileRef.current = null;
+              setHoverInfo(null);
+            }
+            clickedTileRef.current = null;
+          }
         }
       }
 
-      // 1.5 Atualizar IA de deslocamento e ação dos Funcionários Contratados (ritmo constante + Nível de Treinamento 1..5!)
+      // 1.5 Atualizar IA de deslocamento e ação dos Funcionários Contratados (pausados durante cutscene de sono)
       const baseStaffSpeed = 3.9;
-      (['farmer', 'harvester', 'rancher', 'merchant'] as StaffId[]).forEach((sId, idx) => {
-        const stf = st.staff[sId];
-        const agent = staffAgentsRef.current[sId];
-        if (!stf.hired || !stf.active) {
-          agent.taskTarget = null;
-          agent.actionType = 'idle';
-          agent.actionLabel = undefined;
-          agent.isMoving = false;
-          return;
-        }
-
-        const staffLvl = stf.level || 1;
-        const trainSpeedMult = 1 + (staffLvl - 1) * 0.16;
-        const staffSpeed = baseStaffSpeed * trainSpeedMult;
-
-        // Se está executando a animação da ação no local
-        if (agent.actionTimer > 0) {
-          agent.actionTimer -= dt * trainSpeedMult;
-          agent.isMoving = false;
-          if (agent.actionTimer <= 0 && agent.taskTarget !== null) {
-            const completedTarget = agent.taskTarget;
+      if (!sc.active) {
+        (['farmer', 'harvester', 'rancher', 'merchant'] as StaffId[]).forEach((sId, idx) => {
+          const stf = st.staff[sId];
+          const agent = staffAgentsRef.current[sId];
+          if (!stf.hired || !stf.active) {
             agent.taskTarget = null;
             agent.actionType = 'idle';
             agent.actionLabel = undefined;
-            agent.cooldownTimer = Math.max(0.1, 0.25 / trainSpeedMult);
-            onStaffExecuteRef.current(sId, completedTarget);
+            agent.isMoving = false;
+            return;
           }
-          return;
-        }
 
-        if (agent.cooldownTimer > 0) {
-          agent.cooldownTimer -= dt;
-        }
+          const staffLvl = stf.level || 1;
+          const trainSpeedMult = 1 + (staffLvl - 1) * 0.16;
+          const staffSpeed = baseStaffSpeed * trainSpeedMult;
 
-        // Se não tem tarefa ativa, procurar uma tarefa real no mapa
-        if (agent.taskTarget === null && agent.cooldownTimer <= 0) {
-          const nextTask = findNextStaffTask(sId, agent, st, w);
-          if (nextTask) {
-            agent.taskTarget = nextTask.targetId;
-            agent.targetX = nextTask.tx;
-            agent.targetY = nextTask.ty;
-            agent.actionType = nextTask.actionType;
-            agent.actionLabel = `Indo: ${nextTask.actionLabel}`;
-          } else {
-            agent.cooldownTimer = 0.6;
-            // Passeio suave perto da estação base quando não há serviço pendente
-            const idleAngle = timeSec * 0.55 + idx * 1.7;
-            agent.targetX = agent.homeX + Math.cos(idleAngle) * 1.1;
-            agent.targetY = agent.homeY + Math.sin(idleAngle) * 0.65;
-            agent.actionType = 'idle';
-            agent.actionLabel = undefined;
+          // Se está executando a animação da ação no local
+          if (agent.actionTimer > 0) {
+            agent.actionTimer -= dt * trainSpeedMult;
+            agent.isMoving = false;
+            if (agent.actionTimer <= 0 && agent.taskTarget !== null) {
+              const completedTarget = agent.taskTarget;
+              agent.taskTarget = null;
+              agent.actionType = 'idle';
+              agent.actionLabel = undefined;
+              agent.cooldownTimer = Math.max(0.1, 0.25 / trainSpeedMult);
+              onStaffExecuteRef.current(sId, completedTarget);
+            }
+            return;
           }
-        }
 
-        // Caminhar até (targetX, targetY)
-        const dx = agent.targetX - agent.x;
-        const dy = agent.targetY - agent.y;
-        const dist = Math.hypot(dx, dy);
-
-        if (dist > 0.18) {
-          const step = Math.min(dist, staffSpeed * dt);
-          agent.x += (dx / dist) * step;
-          agent.y += (dy / dist) * step;
-          agent.isMoving = true;
-          if (Math.abs(dx) > Math.abs(dy)) {
-            agent.dir = dx < 0 ? 'left' : 'right';
-          } else {
-            agent.dir = dy < 0 ? 'up' : 'down';
+          if (agent.cooldownTimer > 0) {
+            agent.cooldownTimer -= dt;
           }
-        } else {
-          agent.isMoving = false;
-          // Chegou no destino da tarefa! Iniciar animação da ação no local
-          if (agent.taskTarget !== null) {
-            agent.actionTimer = 0.88 / trainSpeedMult;
-            if (agent.actionLabel?.startsWith('Indo: ')) {
-              agent.actionLabel = agent.actionLabel.replace('Indo: ', '');
+
+          // Se não tem tarefa ativa, procurar uma tarefa real no mapa
+          if (agent.taskTarget === null && agent.cooldownTimer <= 0) {
+            const nextTask = findNextStaffTask(sId, agent, st, w);
+            if (nextTask) {
+              agent.taskTarget = nextTask.targetId;
+              agent.targetX = nextTask.tx;
+              agent.targetY = nextTask.ty;
+              agent.actionType = nextTask.actionType;
+              agent.actionLabel = `Indo: ${nextTask.actionLabel}`;
+            } else {
+              agent.cooldownTimer = 0.6;
+              // Passeio suave perto da estação base quando não há serviço pendente
+              const idleAngle = timeSec * 0.55 + idx * 1.7;
+              agent.targetX = agent.homeX + Math.cos(idleAngle) * 1.1;
+              agent.targetY = agent.homeY + Math.sin(idleAngle) * 0.65;
+              agent.actionType = 'idle';
+              agent.actionLabel = undefined;
             }
           }
-        }
-      });
 
-      // 2. Câmera suave acompanhando o fazendeiro
+          // Caminhar até (targetX, targetY)
+          const dx = agent.targetX - agent.x;
+          const dy = agent.targetY - agent.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist > 0.18) {
+            const step = Math.min(dist, staffSpeed * dt);
+            agent.x += (dx / dist) * step;
+            agent.y += (dy / dist) * step;
+            agent.isMoving = true;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              agent.dir = dx < 0 ? 'left' : 'right';
+            } else {
+              agent.dir = dy < 0 ? 'up' : 'down';
+            }
+          } else {
+            agent.isMoving = false;
+            // Chegou no destino da tarefa! Iniciar animação da ação no local
+            if (agent.taskTarget !== null) {
+              agent.actionTimer = 0.88 / trainSpeedMult;
+              if (agent.actionLabel?.startsWith('Indo: ')) {
+                agent.actionLabel = agent.actionLabel.replace('Indo: ', '');
+              }
+            }
+          }
+        });
+      }
+
+      // 2. Câmera suave acompanhando o fazendeiro (ou enquadrando a Casa durante a passagem da noite)
       const scale = PIXEL_SCALE * zoomRef.current;
       const visibleWorldW = viewW / scale;
       const visibleWorldH = viewH / scale;
       const worldTotalW = WORLD_COLS * TILE_PX;
       const worldTotalH = WORLD_ROWS * TILE_PX;
 
-      let desiredCamX = p.x * TILE_PX - visibleWorldW / 2;
-      let desiredCamY = p.y * TILE_PX - visibleWorldH / 2;
+      const camFocusX = sc.active && sc.phase === 'night_pass' ? fh.tx + fh.w / 2 : p.x;
+      const camFocusY = sc.active && sc.phase === 'night_pass' ? fh.ty + fh.h / 2 + 0.4 : p.y;
+      let desiredCamX = camFocusX * TILE_PX - visibleWorldW / 2;
+      let desiredCamY = camFocusY * TILE_PX - visibleWorldH / 2;
 
       if (visibleWorldW >= worldTotalW) {
         desiredCamX = (worldTotalW - visibleWorldW) / 2;
@@ -1142,7 +1486,6 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       });
 
       // Plaquinha "Lote #X" nos lotes bloqueados clicáveis
-      const lotPrices = [0, 320, 750, 1500];
       w.lotBounds.forEach((lb) => {
         if (lb.lotIndex >= st.unlockedLots) {
           const cx = (lb.tx + 1.5) * TILE_PX;
@@ -1154,7 +1497,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
           ctx.fillStyle = '#3b210e';
           ctx.font = 'bold 10px "JetBrains Mono", monospace';
           ctx.textAlign = 'center';
-          ctx.fillText(`$${lotPrices[lb.lotIndex]}`, cx, cy + 3.5);
+          ctx.fillText(`$${LOT_PRICES[lb.lotIndex]}`, cx, cy + 3.5);
         }
       });
 
@@ -1171,7 +1514,16 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
       w.buildings.forEach((b) => {
         if (b.id === 'farmhouse') {
-          drawFarmhouse(ctx, b.tx, b.ty, st.world.wallColor, st.world.roofColor);
+          drawFarmhouse(
+            ctx,
+            b.tx,
+            b.ty,
+            st.world.wallColor,
+            st.world.roofColor,
+            sc.active ? sc.doorOpen : 0,
+            sc.active ? sc.windowsLit : false,
+            sc.active && sc.phase === 'night_pass' && sc.phaseTime < 2.25 ? sc.phaseTime : 0
+          );
         } else if (b.id === 'mailbox') {
           drawMailbox(ctx, b.tx, b.ty, readyOrders, timeSec);
         } else if (b.id === 'shipping_bin') {
@@ -1321,23 +1673,28 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         );
       });
 
-      // 9. Desenhar o Personagem Principal (Fazendeiro do Jogador com Animação de Ação!)
-      const pAct = playerActionRef.current;
-      drawPixelFarmer(
-        ctx,
-        p.x * TILE_PX,
-        p.y * TILE_PX,
-        st.world.shirtColor,
-        st.world.overallColor,
-        st.world.hatColor || '#d49a42',
-        p.isMoving,
-        p.dir,
-        timeSec,
-        st.world.farmerName,
-        pAct ? pAct.type : p.isMoving ? 'walk' : 'idle',
-        pAct?.label,
-        st.world.skinColor || '#f7c6a0'
-      );
+      // 9. Desenhar o Personagem Principal (Fazendeiro do Jogador com Animação de Ação ou Cutscene de Sono!)
+      if (!(sc.active && sc.farmerHidden)) {
+        const pAct = sc.active ? null : playerActionRef.current;
+        ctx.save();
+        ctx.globalAlpha = sc.active ? sc.farmerAlpha : 1;
+        drawPixelFarmer(
+          ctx,
+          p.x * TILE_PX,
+          p.y * TILE_PX,
+          st.world.shirtColor,
+          st.world.overallColor,
+          st.world.hatColor || '#d49a42',
+          p.isMoving,
+          p.dir,
+          timeSec,
+          st.world.farmerName,
+          pAct ? pAct.type : p.isMoving ? 'walk' : 'idle',
+          pAct?.label,
+          st.world.skinColor || '#f7c6a0'
+        );
+        ctx.restore();
+      }
 
       // Animação do Trator 32-bit passando sobre a lavoura!
       if (tractorAnimRef.current !== null) {
@@ -1387,8 +1744,134 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
       ctx.restore();
 
-      // 12. Iluminação Dinâmica do Ciclo Dia/Tarde/Pôr-do-Sol e Chuva
-      if (st.hour >= 17.5) {
+      // 12. Iluminação Dinâmica do Ciclo Dia/Tarde/Pôr-do-Sol, Chuva e Cutscene de Anoitecer -> Amanhecer
+      if (sc.active && sc.phase === 'night_pass') {
+        const t = Math.min(1, sc.phaseTime / 3.0);
+
+        // Pôr-do-sol quente no início da noite (0.0 -> 0.28)
+        let sunsetAlpha = 0;
+        if (t < 0.28) {
+          sunsetAlpha = Math.sin((t / 0.28) * Math.PI) * 0.36;
+        }
+        if (sunsetAlpha > 0.01) {
+          ctx.fillStyle = `rgba(217, 95, 28, ${sunsetAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+        }
+
+        // Noite estrelada profunda (0.12 -> 0.84)
+        let nightAlpha = 0;
+        if (t > 0.12 && t < 0.84) {
+          if (t < 0.32) {
+            nightAlpha = ((t - 0.12) / 0.2) * 0.72;
+          } else if (t < 0.64) {
+            nightAlpha = 0.72;
+          } else {
+            nightAlpha = (1 - (t - 0.64) / 0.2) * 0.72;
+          }
+        }
+        if (nightAlpha > 0.01) {
+          ctx.fillStyle = `rgba(9, 16, 44, ${nightAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+
+          // Brilho aconchegante das janelas iluminadas da Casa na escuridão
+          if (sc.windowsLit) {
+            const fhWinX = (fh.tx * TILE_PX + 72 - cameraRef.current.x) * scale;
+            const fhWinY = (fh.ty * TILE_PX + 84 - cameraRef.current.y) * scale;
+            const glowRadius = 92 * scale;
+            const grad = ctx.createRadialGradient(
+              fhWinX,
+              fhWinY,
+              6 * scale,
+              fhWinX,
+              fhWinY,
+              glowRadius
+            );
+            grad.addColorStop(0, `rgba(253, 224, 71, ${(0.38 * (nightAlpha / 0.72)).toFixed(3)})`);
+            grad.addColorStop(0.55, `rgba(245, 158, 11, ${(0.14 * (nightAlpha / 0.72)).toFixed(3)})`);
+            grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(fhWinX - glowRadius, fhWinY - glowRadius, glowRadius * 2, glowRadius * 2);
+          }
+
+          // Estrelas cintilando no céu superior
+          const starVis = Math.max(0, (nightAlpha - 0.2) / 0.52);
+          if (starVis > 0.02) {
+            for (let i = 0; i < 38; i++) {
+              const sx = ((i * 197 + 43) % Math.max(1, Math.floor(viewW - 24))) + 12;
+              const sy = ((i * 89 + 19) % Math.max(1, Math.floor(viewH * 0.45))) + 14;
+              const twinkle = 0.45 + 0.55 * Math.sin(timeSec * 5.2 + i * 1.9);
+              const size = i % 5 === 0 ? 3 : 2;
+              ctx.fillStyle = `rgba(254, 249, 195, ${(starVis * twinkle).toFixed(3)})`;
+              ctx.fillRect(sx, sy, size, size);
+            }
+
+            // Lua crescente percorrendo o céu noturno
+            const moonProg = Math.max(0, Math.min(1, (t - 0.16) / 0.64));
+            const moonX = viewW * (0.18 + moonProg * 0.64);
+            const moonY = viewH * (0.24 - Math.sin(moonProg * Math.PI) * 0.1);
+            ctx.save();
+            ctx.globalAlpha = starVis;
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, 16, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0c1538';
+            ctx.beginPath();
+            ctx.arc(moonX + 6, moonY - 4, 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Nascer do sol dourado/rosado (0.68 -> 1.0)
+        if (t > 0.68) {
+          const dawnU = (t - 0.68) / 0.32;
+          const dawnAlpha = Math.sin(dawnU * Math.PI) * 0.36;
+          ctx.fillStyle = `rgba(251, 146, 60, ${dawnAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+
+          // Sol nascendo suavemente no topo
+          const sunY = viewH * (0.26 - dawnU * 0.08);
+          const sunX = viewW * 0.78;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(dawnU * Math.PI) * 0.85;
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Placa central animada com o relógio correndo durante a noite
+        const dispH = Math.floor(sc.displayHour) % 24;
+        const dispM = Math.floor(((sc.displayHour - Math.floor(sc.displayHour)) * 60) / 10) * 10;
+        const clockStr = `${String(dispH).padStart(2, '0')}:${String(dispM).padStart(2, '0')}`;
+        const phaseLabel =
+          t < 0.24
+            ? 'Anoitecendo...'
+            : t < 0.72
+            ? 'Dormindo... Zzz'
+            : 'Amanhecendo! Novo dia';
+
+        const boxW = 216;
+        const boxH = 54;
+        const boxX = Math.floor((viewW - boxW) / 2);
+        const boxY = 82;
+        ctx.save();
+        ctx.fillStyle = 'rgba(26, 20, 48, 0.88)';
+        ctx.fillRect(boxX, boxY, boxW, boxH);
+        ctx.strokeStyle = t >= 0.72 ? '#fde047' : '#818cf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(boxX + 1, boxY + 1, boxW - 2, boxH - 2);
+        ctx.fillStyle = t >= 0.72 ? '#fef08a' : '#e0e7ff';
+        ctx.font = 'bold 18px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(clockStr, viewW / 2, boxY + 25);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(phaseLabel, viewW / 2, boxY + 44);
+        ctx.restore();
+      } else if (st.hour >= 17.5) {
         const eveningAlpha = Math.min(0.32, (st.hour - 17.5) * 0.08);
         ctx.fillStyle = `rgba(180, 72, 24, ${eveningAlpha})`;
         ctx.fillRect(0, 0, viewW, viewH);
@@ -1414,11 +1897,6 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const delta = e.deltaY > 0 ? -0.08 : 0.08;
-    setZoom((z) => clampZoom(z + delta));
-  };
-
   return (
     <div className="relative w-full h-full overflow-hidden">
       <canvas
@@ -1426,68 +1904,51 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
-        onWheel={handleWheel}
+        onPointerLeave={handlePointerLeave}
         className="w-full h-full block pixel-canvas cursor-pointer touch-none"
       />
 
-      {/* Tooltip contextual flutuante ao passar o mouse sobre canteiros ou construções */}
-      {hoverInfo && (
-        <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 wood-panel rounded-xl px-4 py-1.5 text-center max-w-md">
-          <div className="font-display font-bold text-sm text-[#4e2a12] leading-tight">
-            {hoverInfo.title}
-          </div>
-          <div className="text-[11px] font-medium text-[#6b3b1a] leading-tight mt-0.5">
-            {hoverInfo.subtitle}
-          </div>
-        </div>
-      )}
-
-      {/* Controles de Zoom Out Amplo (25% a 220% + Mapa Inteiro) e Dica de Teclado */}
-      <div className="fixed bottom-24 left-3 z-20 flex flex-col gap-1.5">
-        <div className="wood-panel rounded-xl p-1.5 flex items-center gap-1">
+      {/* Controles de Zoom sempre acessíveis e desobstruídos na lateral direita */}
+      <div className="fixed right-3 top-1/2 -translate-y-1/2 z-30 pointer-events-auto">
+        <div className="wood-panel rounded-xl p-1.5 flex flex-col items-center gap-1 bg-[#3B2818]/92 border-2 border-[#6B3B1A] text-[#FAF6EE] shadow-xl">
           <button
-            onClick={() => setZoom((z) => clampZoom(z - 0.12))}
-            disabled={zoom <= 0.25}
-            className="p-1.5 rounded-lg hover:bg-[#e8c688] disabled:opacity-40 text-[#4e2a12] cursor-pointer"
-            title="Dar mais Zoom Out (Afastar Câmera)"
-            aria-label="Afastar câmera"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => setZoom(0.75)}
-            className="text-[11px] font-mono-num font-bold text-[#4e2a12] px-1.5 py-0.5 rounded hover:bg-[#e8c688] cursor-pointer"
-            title="Clique para restaurar Zoom Padrão (75%)"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-
-          <button
-            onClick={() => setZoom((z) => clampZoom(z + 0.12))}
+            onClick={() => setZoom((z) => clampZoom(z + 0.15))}
             disabled={zoom >= 2.2}
-            className="p-1.5 rounded-lg hover:bg-[#e8c688] disabled:opacity-40 text-[#4e2a12] cursor-pointer"
-            title="Zoom In (Aproximar Câmera)"
+            className="p-1.5 rounded-lg hover:bg-[#5C3A1E] disabled:opacity-35 text-[#FEF3C7] cursor-pointer"
+            title="Aproximar Zoom (+)"
             aria-label="Aproximar câmera"
           >
             <ZoomIn className="w-4 h-4" />
           </button>
 
-          <div className="w-px h-4 bg-[#9a5d2e]/40 mx-0.5" />
+          <button
+            onClick={() => setZoom(0.75)}
+            className="text-[10px] font-mono-num font-bold text-[#FACC15] px-1 py-0.5 rounded hover:bg-[#5C3A1E] cursor-pointer"
+            title="Restaurar Zoom Padrão (75%)"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+
+          <button
+            onClick={() => setZoom((z) => clampZoom(z - 0.15))}
+            disabled={zoom <= 0.25}
+            className="p-1.5 rounded-lg hover:bg-[#5C3A1E] disabled:opacity-35 text-[#FEF3C7] cursor-pointer"
+            title="Afastar Zoom (-)"
+            aria-label="Afastar câmera"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+
+          <div className="w-5 h-px bg-[#6B3B1A] my-0.5" />
 
           <button
             onClick={handleFitWholeWorld}
-            className="px-2 py-1 rounded-lg bg-[#6b3b1a] text-[#fff9eb] hover:bg-[#4e2a12] text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            title="Ver o Mundo Todo na Tela (Zoom Out Panorâmico)"
+            className="p-1.5 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] cursor-pointer"
+            title="Ver Mapa Inteiro"
+            aria-label="Ver mapa inteiro"
           >
             <Maximize2 className="w-3.5 h-3.5" />
-            <span>Mapa Todo</span>
           </button>
-        </div>
-
-        <div className="hidden md:block wood-panel-dark text-[#fcebc5] rounded-lg px-2.5 py-1 text-[11px] opacity-90">
-          Pixel Art 32-Bit · Scroll = Zoom (25%–220%) · WASD = Andar
         </div>
       </div>
     </div>

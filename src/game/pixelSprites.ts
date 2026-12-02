@@ -1412,7 +1412,10 @@ export function drawFarmhouse(
   tx: number,
   ty: number,
   wallColor = '#de9747',
-  roofColor = '#bf3b21'
+  roofColor = '#bf3b21',
+  doorOpenProgress = 0,
+  windowsLit = false,
+  sleepZzzTime = 0
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
@@ -1459,25 +1462,67 @@ export function drawFarmhouse(
     }
   }
 
-  // Janela com venezianas verdes e reflexo no vidro
+  // Janela com venezianas verdes e reflexo no vidro (ou brilho dourado quente à noite!)
   px(ctx, ox + 60, oy + 54, 36, 28, INK);
   px(ctx, ox + 62, oy + 56, 5, 24, '#369422');
   px(ctx, ox + 63, oy + 58, 3, 20, '#54bd33');
   px(ctx, ox + 89, oy + 56, 5, 24, '#369422');
   px(ctx, ox + 90, oy + 58, 3, 20, '#54bd33');
-  px(ctx, ox + 68, oy + 56, 20, 24, '#38bdf8');
-  px(ctx, ox + 69, oy + 57, 8, 8, '#bae6fd');
+  if (windowsLit) {
+    px(ctx, ox + 68, oy + 56, 20, 24, '#f59e0b');
+    px(ctx, ox + 69, oy + 57, 18, 18, '#fde047');
+    px(ctx, ox + 71, oy + 59, 6, 6, '#fef9c3');
+  } else {
+    px(ctx, ox + 68, oy + 56, 20, 24, '#38bdf8');
+    px(ctx, ox + 69, oy + 57, 8, 8, '#bae6fd');
+  }
   px(ctx, ox + 77, oy + 56, 2, 24, INK);
   px(ctx, ox + 68, oy + 67, 20, 2, INK);
 
-  // Porta de madeira nobre proporcional ao fazendeiro (26x40) + tapete
+  // Porta de madeira nobre proporcional ao fazendeiro (26x40) com animação de abertura + tapete
+  const clampedOpen = Math.max(0, Math.min(1, doorOpenProgress));
   px(ctx, ox + 104, oy + 54, 26, 42, INK);
-  px(ctx, ox + 106, oy + 56, 22, 38, '#c27832');
-  px(ctx, ox + 109, oy + 59, 16, 14, '#e6a455');
-  px(ctx, ox + 109, oy + 76, 16, 14, '#a66022');
-  px(ctx, ox + 122, oy + 73, 3, 3, '#facc15');
+
+  if (clampedOpen > 0.02) {
+    // Interior aconchegante revelado quando a porta abre
+    px(ctx, ox + 106, oy + 56, 22, 38, '#2b1407');
+    px(ctx, ox + 108, oy + 58, 18, 34, '#4a230d');
+    // Luz quente interior emanando do cômodo
+    px(ctx, ox + 111, oy + 66, 12, 26, 'rgba(251, 191, 36, 0.42)');
+    px(ctx, ox + 114, oy + 76, 8, 16, 'rgba(254, 240, 138, 0.55)');
+
+    // Folha da porta abrindo para dentro/esquerda com escorço 32-bit
+    const leafW = Math.max(4, Math.round(22 * (1 - clampedOpen * 0.82)));
+    px(ctx, ox + 106, oy + 56, leafW, 38, '#a66022');
+    if (leafW >= 7) {
+      px(ctx, ox + 107, oy + 59, leafW - 3, 14, '#d99142');
+      px(ctx, ox + 107, oy + 76, leafW - 3, 14, '#8f4f1a');
+    }
+    // Borda lateral da madeira (espessura da porta aberta)
+    px(ctx, ox + 106 + leafW - 2, oy + 56, 2, 38, '#f0b86e');
+    // Maçaneta acompanhando a folha
+    px(ctx, ox + 106 + Math.max(1, leafW - 4), oy + 73, 2, 3, '#facc15');
+  } else {
+    // Porta fechada padrão
+    px(ctx, ox + 106, oy + 56, 22, 38, '#c27832');
+    px(ctx, ox + 109, oy + 59, 16, 14, '#e6a455');
+    px(ctx, ox + 109, oy + 76, 16, 14, '#a66022');
+    px(ctx, ox + 122, oy + 73, 3, 3, '#facc15');
+  }
+
+  // Tapete na soleira (iluminado levemente quando a porta está aberta)
   px(ctx, ox + 104, oy + 94, 26, 8, INK);
   px(ctx, ox + 106, oy + 96, 22, 4, rBase);
+  if (clampedOpen > 0.1) {
+    px(
+      ctx,
+      ox + 106,
+      oy + 96,
+      22,
+      4,
+      `rgba(254, 240, 138, ${(clampedOpen * 0.35).toFixed(2)})`
+    );
+  }
 
   // Vaso de flores colorido 32-bit proporcional na varanda
   px(ctx, ox + 150, oy + 82, 18, 16, INK);
@@ -1507,9 +1552,28 @@ export function drawFarmhouse(
     px(ctx, ox + 116 - span, oy + 10 + row, span * 2, 1, wBase);
   }
   px(ctx, ox + 108, oy + 20, 16, 16, INK);
-  px(ctx, ox + 110, oy + 22, 12, 12, '#7dd3fc');
+  px(ctx, ox + 110, oy + 22, 12, 12, windowsLit ? '#fde047' : '#7dd3fc');
   px(ctx, ox + 115, oy + 22, 2, 12, INK);
   px(ctx, ox + 110, oy + 27, 12, 2, INK);
+
+  // "Zzz" flutuando suavemente acima da casa enquanto o fazendeiro dorme
+  if (sleepZzzTime > 0) {
+    ctx.save();
+    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) {
+      const cycle = (sleepZzzTime * 0.9 + i * 0.33) % 1;
+      const zx = ox + 118 + Math.sin(cycle * Math.PI * 2 + i) * 6 + i * 5;
+      const zy = oy + 6 - cycle * 28;
+      const alpha = Math.sin(cycle * Math.PI);
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillText(i === 2 ? 'Z' : 'z', zx + 1, zy + 1);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(i === 2 ? 'Z' : 'z', zx, zy);
+    }
+    ctx.restore();
+  }
 }
 
 export function drawMailbox(
