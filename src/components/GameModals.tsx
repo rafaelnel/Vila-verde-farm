@@ -11,6 +11,7 @@ import {
   StaffId,
   WorkerRulesState,
   WorldConfig,
+  getPlayerFatigueSpeedMultiplier,
 } from '../types';
 import { MarketModal } from './modals/MarketModal';
 import { BarnModal } from './modals/BarnModal';
@@ -21,7 +22,7 @@ import { HouseCustomizeModal } from './modals/HouseCustomizeModal';
 import { SettingsModal } from './modals/SettingsModal';
 import { MerchantModal } from './modals/MerchantModal';
 import { SleepModal } from './modals/SleepModal';
-import { X } from 'lucide-react';
+import { Home, Moon, X } from 'lucide-react';
 
 export type ModalTab = ActiveModal;
 
@@ -91,6 +92,10 @@ const MODAL_HEADERS: Record<
     title: 'Sede da Fazenda: Pintura & Guarda-Roupa',
     subtitle: 'Personalize as cores da casa, cercas e visual 32-bit do fazendeiro',
   },
+  house: {
+    title: 'Casa da Fazenda',
+    subtitle: 'Escolha entre descansar até as 06:00 ou personalizar sua casa',
+  },
   settings: {
     title: 'Configurações, Áudio & Salvamento',
     subtitle: 'Gerencie o som 8-bit, salve manualmente ou retorne à tela inicial de mundos',
@@ -159,7 +164,11 @@ export const GameModals: React.FC<GameModalsProps> = ({
     >
       <div
         className={`w-full ${
-          activeModal === 'sleep' ? 'max-w-xl' : 'max-w-4xl'
+          activeModal === 'house'
+            ? 'max-w-md'
+            : activeModal === 'sleep'
+            ? 'max-w-xl'
+            : 'max-w-4xl'
         } max-h-[88vh] rounded-2xl bg-[#FAF6EE] border-4 border-[#3B2818] shadow-2xl flex flex-col overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -237,8 +246,55 @@ export const GameModals: React.FC<GameModalsProps> = ({
             <HouseCustomizeModal
               state={state}
               onUpdateCustomization={onUpdateCustomization}
-              onNavigateModal={onNavigateModal}
             />
+          )}
+
+          {activeModal === 'house' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-[#EFE5D4] border border-[#C8B294] flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#3B2818]">{state.world.farmName}</span>
+                <span className="font-mono-num font-semibold text-[#5C4738]">
+                  Acordado há {Math.floor(state.hoursAwake || 0)}h
+                  {(state.hoursAwake || 0) > 24 && (
+                    <span className="ml-1.5 text-[#B91C1C] font-bold">
+                      (Lento: {Math.round(getPlayerFatigueSpeedMultiplier(state.hoursAwake) * 100)}%)
+                    </span>
+                  )}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={onSleepUntilMorning}
+                  className="p-4 rounded-xl bg-[#312e81] hover:bg-[#3730a3] border-2 border-[#818cf8] text-white flex flex-col items-center justify-center gap-2 text-center cursor-pointer shadow-sm transition-transform hover:scale-[1.01]"
+                >
+                  <div className="w-11 h-11 rounded-full bg-[#1e1b4b] border border-[#facc15] flex items-center justify-center">
+                    <Moon className="w-5 h-5 text-[#fde047]" />
+                  </div>
+                  <div className="font-display font-bold text-sm text-[#fef08a]">Ir Dormir</div>
+                  <div className="text-[11px] text-[#e0e7ff]">
+                    Entra na casa e descansa até 06:00
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onNavigateModal && onNavigateModal('customize')}
+                  className="p-4 rounded-xl bg-[#FAF5EC] hover:bg-[#EFE5D4] border-2 border-[#C8B294] text-[#2C2219] flex flex-col items-center justify-center gap-2 text-center cursor-pointer shadow-sm transition-transform hover:scale-[1.01]"
+                >
+                  <div className="w-11 h-11 rounded-full bg-[#3B2818] border border-[#D4B074] flex items-center justify-center">
+                    <Home className="w-5 h-5 text-[#FACC15]" />
+                  </div>
+                  <div className="font-display font-bold text-sm text-[#3B2818]">
+                    Mexer na Casa
+                  </div>
+                  <div className="text-[11px] text-[#5C4738]">
+                    Pintura da sede, cercas e roupas
+                  </div>
+                </button>
+              </div>
+            </div>
           )}
 
           {activeModal === 'settings' && (

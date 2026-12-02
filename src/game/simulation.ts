@@ -226,8 +226,39 @@ export function performOvernightRollover(
   wokeUpManually = false,
   callbacks?: OvernightRolloverCallbacks
 ): GameState {
+  // Se o jogador já atravessou a meia-noite acordado (00:00..05:59) e foi dormir até as 06:00 do mesmo dia:
+  if (wokeUpManually && prev.hour < DAY_START_HOUR) {
+    const restHours = Math.max(0.5, DAY_START_HOUR - prev.hour);
+    const { nextGroves, nextAnimalPens, nextMachines } = advanceProductionByHours(
+      prev,
+      restHours,
+      prev.weather,
+      prev.farmerSkills?.artisan || 0
+    );
+    const nextState: GameState = {
+      ...prev,
+      gameSpeed: 1,
+      hour: DAY_START_HOUR,
+      hoursAwake: 0,
+      groves: nextGroves,
+      animalPens: nextAnimalPens,
+      machines: nextMachines,
+    };
+    if (callbacks?.onShowToast) {
+      const toastFn = callbacks.onShowToast;
+      const cal = getCalendarInfo(prev.day);
+      setTimeout(() => {
+        toastFn(`Bom dia! ${cal.weekdayName}, Dia ${cal.dayOfMonth} (06:00) · Energia restaurada!`);
+      }, 0);
+    }
+    return nextState;
+  }
+
   const nextDay = prev.day + 1;
-  const nextHour = DAY_START_HOUR;
+  const nextHour = wokeUpManually
+    ? DAY_START_HOUR
+    : Math.max(0, Number(((prev.hour + hoursSlept) % DAY_END_HOUR).toFixed(4)));
+  const nextHoursAwake = wokeUpManually ? 0 : prev.hoursAwake ?? 0;
   const nextWeather = pickRandomWeather(nextDay);
   let nextOrders = prev.orders;
   let nextCoins = prev.coins;
@@ -392,6 +423,7 @@ export function performOvernightRollover(
     ...prev,
     gameSpeed: 1,
     hour: nextHour,
+    hoursAwake: nextHoursAwake,
     day: nextDay,
     weather: nextWeather,
     orders: nextOrders,
@@ -441,6 +473,46 @@ export interface SimulationTickCallbacks extends OvernightRolloverCallbacks {
   onPlayCoinSound?: () => void;
 }
 
+export function advanceClockHours(
+  prev: GameState,
+  deltaHours: number,
+  callbacks?: OvernightRolloverCallbacks
+): GameState {
+  const prevAwake = prev.hoursAwake ?? 0;
+  const nextAwake = Number((prevAwake + deltaHours).toFixed(3));
+  if (prevAwake < 24 && nextAwake >= 24 && callbacks?.onShowToast) {
+    const toastFn = callbacks.onShowToast;
+    setTimeout(() => {
+      toastFn('Mais de 24h sem dormir! Seu personagem está ficando lento — vá dormir na Casa.');
+    }, 0);
+  }
+
+  const rawHour = prev.hour + deltaHours;
+  if (rawHour >= DAY_END_HOUR) {
+    return performOvernightRollover(
+      { ...prev, hoursAwake: nextAwake },
+      deltaHours,
+      false,
+      callbacks
+    );
+  }
+
+  const prod = advanceProductionByHours(
+    prev,
+    deltaHours,
+    prev.weather,
+    prev.farmerSkills?.artisan || 0
+  );
+  return {
+    ...prev,
+    hour: rawHour,
+    hoursAwake: nextAwake,
+    groves: prod.nextGroves,
+    animalPens: prod.nextAnimalPens,
+    machines: prod.nextMachines,
+  };
+}
+
 export function stepDaySimulationTick(
   prev: GameState,
   dtRealSec: number,
@@ -448,11 +520,25 @@ export function stepDaySimulationTick(
   callbacks?: SimulationTickCallbacks
 ): GameState {
   const dtGameHours = dtRealSec * GAME_HOURS_PER_REAL_SECOND;
+  const prevHoursAwake = prev.hoursAwake ?? 0;
+  const nextHoursAwake = Number((prevHoursAwake + dtGameHours).toFixed(4));
   const nextHour = prev.hour + dtGameHours;
 
-  // Virada natural da noite às 22:00
+  if (prevHoursAwake < 24 && nextHoursAwake >= 24 && callbacks?.onShowToast) {
+    const toastFn = callbacks.onShowToast;
+    setTimeout(() => {
+      toastFn('Mais de 24h sem dormir! Seu personagem está ficando lento — vá dormir na Casa.');
+    }, 0);
+  }
+
+  // Virada natural da meia-noite (24:00 -> 00:00 do próximo dia) sem forçar o sono
   if (nextHour >= DAY_END_HOUR) {
-    return performOvernightRollover(prev, 8, false, callbacks);
+    return performOvernightRollover(
+      { ...prev, hoursAwake: nextHoursAwake },
+      dtGameHours,
+      false,
+      callbacks
+    );
   }
 
   const isRaining = prev.weather === 'rainy';
@@ -638,6 +724,7 @@ export function stepDaySimulationTick(
     ...prev,
     gameSpeed: 1,
     hour: nextHour,
+    hoursAwake: nextHoursAwake,
     xp: nextXp,
     level: nextLevel,
     plots: finalPlots,

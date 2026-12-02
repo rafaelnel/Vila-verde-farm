@@ -259,8 +259,12 @@ function migrateGameState(rawState: GameState): GameState {
 
   return {
     ...rawState,
-    gameSpeed: 1, // Relógio fixo de 5 minutos por dia
-    hour: Math.max(DAY_START_HOUR, Math.min(21.95, rawState.hour || DAY_START_HOUR)),
+    gameSpeed: 1, // Relógio fixo de 24h em 5 minutos por dia
+    hour: Math.max(0, Math.min(23.95, rawState.hour ?? DAY_START_HOUR)),
+    hoursAwake:
+      typeof rawState.hoursAwake === 'number' && !Number.isNaN(rawState.hoursAwake)
+        ? Math.max(0, rawState.hoursAwake)
+        : 0,
     barnLevel: clampedLvl,
     barnCapacity: stDef.barnCapacity,
     siloCapacity: stDef.siloCapacity,
@@ -694,7 +698,8 @@ export function createInitialGameState(worldConfig?: Partial<WorldConfig>): Game
     xp: 0,
     level: 1,
     day: 1,
-    hour: DAY_START_HOUR, // 06:00 da manhã (Dia de 5 minutos reais até 22:00)
+    hour: DAY_START_HOUR, // 06:00 da manhã (ciclo contínuo de 24h em 5 minutos reais)
+    hoursAwake: 0,
     weather: 'sunny',
     gameSpeed: 1,
     selectedTool: 'harvest',

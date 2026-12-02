@@ -10,6 +10,7 @@ import {
   ConstructionAnimEvent,
   CropId,
   DAY_END_HOUR,
+  DAY_START_HOUR,
   FARMER_SKILL_DEFS,
   FISH_DEFS,
   FishId,
@@ -68,7 +69,7 @@ import { WorldBuilding, generateWorld } from '../game/worldMap';
 import {
   addHarvestWithQuality,
   addXpAndCoins,
-  advanceProductionByHours,
+  advanceClockHours,
   getTargetPlotIds,
   performOvernightRollover,
   stepDaySimulationTick,
@@ -380,7 +381,10 @@ export function useFarmGame() {
   // Executado à meia-noite durante a animação de sono para virar o dia e salvar no localStorage
   const handleCommitSleepRollover = useCallback(() => {
     setState((prev) => {
-      const hoursUntilMorning = Math.max(8, DAY_END_HOUR - prev.hour + 8);
+      const hoursUntilMorning =
+        prev.hour < DAY_START_HOUR
+          ? Math.max(1, DAY_START_HOUR - prev.hour)
+          : DAY_END_HOUR - prev.hour + DAY_START_HOUR;
       const rolled = performOvernightRollover(prev, hoursUntilMorning, true, {
         onShowToast: showToast,
         onMonthlyAutoSave: (slots, savedState) => {
@@ -1471,7 +1475,7 @@ export function useFarmGame() {
         return;
       }
       if (building.id === 'farmhouse') {
-        setActiveModal('customize');
+        setActiveModal('house');
         return;
       }
       if (building.id === 'mine_entrance') {
@@ -1784,10 +1788,6 @@ export function useFarmGame() {
   const handleRunMineExpedition = useCallback(
     (depthTier: 1 | 2 | 3): Partial<OreStock> | null => {
       const mp = state.miningProgress || DEFAULT_MINING_PROGRESS;
-      if (state.hour + 2 > DAY_END_HOUR) {
-        showToast('Tarde demais para descer à Mina! Vá dormir para amanhecer às 06:00.');
-        return null;
-      }
       if (mp.pickaxeLevel < depthTier) {
         showToast(`Evolua sua Picareta para o Nível ${depthTier} para explorar esta galeria!`);
         return null;
@@ -1831,27 +1831,25 @@ export function useFarmGame() {
         };
         const prevMp = prev.miningProgress || { ...DEFAULT_MINING_PROGRESS };
         const lvl = addXpAndCoins(prev, xpGain, 0);
-        const prod = advanceProductionByHours(
-          prev,
-          2,
-          prev.weather,
-          prev.farmerSkills?.artisan || 0
-        );
+        const advanced = advanceClockHours(prev, 2, {
+          onShowToast: showToast,
+          onMonthlyAutoSave: (slots, savedState) => {
+            checkpointSnapshotRef.current = savedState;
+            lastAutoSaveAtRef.current = Date.now();
+            setSaveSlots(slots);
+          },
+        });
         return {
-          ...prev,
-          hour: Math.min(DAY_END_HOUR - 0.05, prev.hour + 2),
+          ...advanced,
           xp: lvl.xp,
           level: lvl.level,
           ores: nextOres,
-          groves: prod.nextGroves,
-          animalPens: prod.nextAnimalPens,
-          machines: prod.nextMachines,
-          farmerSkills: prev.farmerSkills
+          farmerSkills: advanced.farmerSkills
             ? {
-                ...prev.farmerSkills,
-                skillPoints: prev.farmerSkills.skillPoints + lvl.gainedSkillPoints,
+                ...advanced.farmerSkills,
+                skillPoints: advanced.farmerSkills.skillPoints + lvl.gainedSkillPoints,
               }
-            : prev.farmerSkills,
+            : advanced.farmerSkills,
           miningProgress: {
             ...prevMp,
             totalExpeditions: (prevMp.totalExpeditions || 0) + 1,
@@ -1862,7 +1860,7 @@ export function useFarmGame() {
 
       return loot;
     },
-    [state.miningProgress, state.hour, showToast, triggerPlayerAction, spawnFloatingText]
+    [state.miningProgress, showToast, triggerPlayerAction, spawnFloatingText]
   );
 
   const handleUpgradePickaxe = useCallback(() => {
@@ -1919,28 +1917,19 @@ export function useFarmGame() {
   // ATIVIDADE 2: PÍER DE PESCA NO RIO (Fonte Única: state.inventory[fishId])
   // =========================================================================
   const handleSpendFishingTime = useCallback((): boolean => {
-    if (state.hour + 0.5 > DAY_END_HOUR) {
-      showToast('Já escureceu no rio! Vá dormir para pescar amanhã.');
-      return false;
-    }
     sound.playWater();
-    setState((prev) => {
-      const prod = advanceProductionByHours(
-        prev,
-        0.5,
-        prev.weather,
-        prev.farmerSkills?.artisan || 0
-      );
-      return {
-        ...prev,
-        hour: Math.min(DAY_END_HOUR - 0.05, prev.hour + 0.5),
-        groves: prod.nextGroves,
-        animalPens: prod.nextAnimalPens,
-        machines: prod.nextMachines,
-      };
-    });
+    setState((prev) =>
+      advanceClockHours(prev, 0.5, {
+        onShowToast: showToast,
+        onMonthlyAutoSave: (slots, savedState) => {
+          checkpointSnapshotRef.current = savedState;
+          lastAutoSaveAtRef.current = Date.now();
+          setSaveSlots(slots);
+        },
+      })
+    );
     return true;
-  }, [state.hour, showToast]);
+  }, [showToast]);
 
   const handleCatchFish = useCallback(
     (fishId: FishId) => {

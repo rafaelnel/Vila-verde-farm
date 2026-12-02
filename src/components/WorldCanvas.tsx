@@ -15,6 +15,7 @@ import {
   PlotActionEffect,
   SCARECROW_PRICE,
   StaffId,
+  getPlayerFatigueSpeedMultiplier,
   getReservedOrderQuantities,
   getSiloOccupancy,
   getStorageLevelDef,
@@ -637,7 +638,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             : 'Comprar Trator Agrícola ($650)';
       if (bld.id === 'well') subtitle = 'Poço de Água — Clique para regar a lavoura próxima';
       if (bld.id === 'farmhouse')
-        subtitle = `${st.world.farmName} · Clique para DORMIR até 06:00, Pintar Casa & Guarda-Roupa`;
+        subtitle = `${st.world.farmName} · Clique para Ir Dormir ou Mexer na Casa`;
       if (bld.id === 'mine_entrance') {
         const pickLvl = st.miningProgress?.pickaxeLevel || 1;
         subtitle = `Expedição de 2h para extrair Pedra, Cobre, Ferro e Ouro (Picareta Nv.${pickLvl}/4)`;
@@ -1148,7 +1149,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         } else if (sc.phase === 'night_pass') {
           const nightDuration = 3.0;
           const t = Math.min(1, sc.phaseTime / nightDuration);
-          const totalHours = 24 - sc.startHour + 6;
+          const totalHours = sc.startHour < 6 ? 6 - sc.startHour : 24 - sc.startHour + 6;
           sc.displayHour = (sc.startHour + t * totalHours) % 24;
 
           if (t >= 0.5 && !sc.rolledOver) {
@@ -1220,7 +1221,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
         if (keys.has('d') || keys.has('arrowright')) vx += 1;
 
-        const moveSpeed = 5.4;
+        const moveSpeed = 5.4 * getPlayerFatigueSpeedMultiplier(st.hoursAwake || 0);
 
         if (vx !== 0 || vy !== 0) {
           const len = Math.hypot(vx, vy);
@@ -1514,6 +1515,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
       w.buildings.forEach((b) => {
         if (b.id === 'farmhouse') {
+          const isNightHours = st.hour >= 19 || st.hour < 5.5;
           drawFarmhouse(
             ctx,
             b.tx,
@@ -1521,7 +1523,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             st.world.wallColor,
             st.world.roofColor,
             sc.active ? sc.doorOpen : 0,
-            sc.active ? sc.windowsLit : false,
+            sc.active ? sc.windowsLit : isNightHours,
             sc.active && sc.phase === 'night_pass' && sc.phaseTime < 2.25 ? sc.phaseTime : 0
           );
         } else if (b.id === 'mailbox') {
@@ -1871,23 +1873,41 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         ctx.font = 'bold 11px sans-serif';
         ctx.fillText(phaseLabel, viewW / 2, boxY + 44);
         ctx.restore();
-      } else if (st.hour >= 17.5) {
-        const eveningAlpha = Math.min(0.32, (st.hour - 17.5) * 0.08);
-        ctx.fillStyle = `rgba(180, 72, 24, ${eveningAlpha})`;
-        ctx.fillRect(0, 0, viewW, viewH);
-      } else if (st.weather === 'rainy') {
-        ctx.fillStyle = 'rgba(20, 58, 92, 0.16)';
-        ctx.fillRect(0, 0, viewW, viewH);
-        ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        for (let i = 0; i < 42; i++) {
-          const rx = ((i * 97 + timeSec * 160) % (viewW + 100)) - 50;
-          const ry = ((i * 63 + timeSec * 480) % (viewH + 60)) - 30;
-          ctx.moveTo(rx, ry);
-          ctx.lineTo(rx - 5, ry + 14);
+      } else {
+        // Ciclo ambiente de 24h (Pôr-do-sol 17:30..19:30 -> Noite 19:30..05:00 -> Amanhecer 05:00..06:00)
+        if (st.hour >= 17.5 && st.hour < 19.5) {
+          const eveningAlpha = Math.sin(((st.hour - 17.5) / 2) * Math.PI * 0.5) * 0.28;
+          ctx.fillStyle = `rgba(180, 72, 24, ${eveningAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+        } else if (st.hour >= 19.5 || st.hour < 5.0) {
+          let nightAlpha = 0.36;
+          if (st.hour >= 19.5 && st.hour < 21.0) {
+            nightAlpha = 0.16 + ((st.hour - 19.5) / 1.5) * 0.22;
+          } else if (st.hour >= 4.0 && st.hour < 5.0) {
+            nightAlpha = 0.38 - (st.hour - 4.0) * 0.18;
+          }
+          ctx.fillStyle = `rgba(10, 18, 48, ${nightAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
+        } else if (st.hour >= 5.0 && st.hour < 6.0) {
+          const dawnAlpha = (1 - (st.hour - 5.0)) * 0.2;
+          ctx.fillStyle = `rgba(251, 146, 60, ${dawnAlpha.toFixed(3)})`;
+          ctx.fillRect(0, 0, viewW, viewH);
         }
-        ctx.stroke();
+
+        if (st.weather === 'rainy') {
+          ctx.fillStyle = 'rgba(20, 58, 92, 0.16)';
+          ctx.fillRect(0, 0, viewW, viewH);
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (let i = 0; i < 42; i++) {
+            const rx = ((i * 97 + timeSec * 160) % (viewW + 100)) - 50;
+            const ry = ((i * 63 + timeSec * 480) % (viewH + 60)) - 30;
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(rx - 5, ry + 14);
+          }
+          ctx.stroke();
+        }
       }
 
       rafId = requestAnimationFrame(render);

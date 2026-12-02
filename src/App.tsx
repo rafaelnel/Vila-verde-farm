@@ -6,6 +6,7 @@ import {
   OreId,
   ToolType,
   WEATHER_INFO,
+  getPlayerFatigueSpeedMultiplier,
   getXpForNextLevel,
 } from './types';
 import { getCalendarInfo } from './initialState';
@@ -129,10 +130,13 @@ export function App() {
     Boolean(m.readyOutputId)
   ).length;
   const hiredStaffCount = Object.values(state.staff).filter((s) => s.hired && s.active).length;
+  const hoursAwake = state.hoursAwake || 0;
+  const fatigueMult = getPlayerFatigueSpeedMultiplier(hoursAwake);
+  const isFatigued = hoursAwake > 24 && fatigueMult < 1;
 
   const formatHour = (h: number) => {
-    const hrs = Math.floor(h);
-    const mins = Math.floor(((h - hrs) * 60) / 10) * 10;
+    const hrs = Math.floor(h) % 24;
+    const mins = Math.floor(((h - Math.floor(h)) * 60) / 10) * 10;
     return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
   };
 
@@ -217,6 +221,14 @@ export function App() {
             <span className="px-2 py-0.5 rounded bg-[#2A1B0E] border border-[#6B3B1A] text-[11px] font-mono-num text-[#E2D6C3]">
               {cal.seasonName} D.{cal.dayOfMonth} ({cal.weekdayShort}) · {formatHour(state.hour)}
             </span>
+            {isFatigued && (
+              <span
+                className="px-1.5 py-0.5 rounded bg-[#7F1D1D] border border-[#F87171] text-[10px] font-mono-num font-bold text-[#FECACA]"
+                title={`Mais de 24h sem dormir (${Math.floor(hoursAwake)}h)! Vá dormir na Casa para voltar a 100% de velocidade.`}
+              >
+                Lento {Math.round(fatigueMult * 100)}%
+              </span>
+            )}
 
             {/* Botão Direto Dormir */}
             <button
@@ -357,6 +369,14 @@ export function App() {
                 <span className="font-mono-num text-white bg-[#5C3A1E] px-1.5 py-0.2 rounded">
                   {formatHour(state.hour)}
                 </span>
+                {isFatigued && (
+                  <span
+                    className="font-mono-num text-[#FECACA] bg-[#7F1D1D] px-1.5 py-0.2 rounded text-[10px]"
+                    title={`Mais de 24h sem dormir (${Math.floor(hoursAwake)}h)! Vá dormir na Casa.`}
+                  >
+                    Lento {Math.round(fatigueMult * 100)}%
+                  </span>
+                )}
               </div>
 
               {/* Botão Direto e Rápido para Dormir (abre SleepModal dedicado) */}

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  DAY_END_HOUR,
   GameState,
   ORE_DEFS,
   OreId,
@@ -88,8 +87,7 @@ export const MineModal: React.FC<MineModalProps> = ({
       ores.gold >= nextPickaxe.gold
   );
 
-  const hoursLeftToday = Math.max(0, DAY_END_HOUR - state.hour);
-  const canDescend = hoursLeftToday >= 2;
+  const canDescend = true;
 
   const handleDescend = (tier: 1 | 2 | 3, zoneName: string) => {
     const loot = onRunExpedition(tier);
@@ -125,7 +123,14 @@ export const MineModal: React.FC<MineModalProps> = ({
           <div className="flex items-center gap-3">
             <div className="px-3 py-1.5 rounded-lg bg-[#1e293b] border border-[#64748b] text-xs font-mono-num font-bold text-[#fde047] flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />
-              <span>Restam {hoursLeftToday.toFixed(1)}h hoje</span>
+              <span>
+                {String(Math.floor(state.hour) % 24).padStart(2, '0')}:
+                {String(Math.floor(((state.hour - Math.floor(state.hour)) * 60) / 10) * 10).padStart(
+                  2,
+                  '0'
+                )}{' '}
+                · Acordado {Math.floor(state.hoursAwake || 0)}h
+              </span>
             </div>
             <button
               onClick={onClose}

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ActiveModal,
   FENCE_COLORS,
   GameState,
   HAT_COLORS,
@@ -12,18 +11,16 @@ import {
   WorldConfig,
 } from '../../types';
 import { FarmerPreviewSprite } from '../Sprites';
-import { Home, Moon, Palette, User } from 'lucide-react';
+import { Home, Palette, User } from 'lucide-react';
 
 export interface HouseCustomizeModalProps {
   state: GameState;
   onUpdateCustomization: (updates: Partial<WorldConfig>) => void;
-  onNavigateModal?: (modal: ActiveModal) => void;
 }
 
 export const HouseCustomizeModal: React.FC<HouseCustomizeModalProps> = ({
   state,
   onUpdateCustomization,
-  onNavigateModal,
 }) => {
   const w = state.world;
   const wallColor = w.wallColor || '#de9747';
@@ -36,31 +33,6 @@ export const HouseCustomizeModal: React.FC<HouseCustomizeModalProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Atalho para Dormir caso o jogador tenha clicado na Casa pelo mapa */}
-      {onNavigateModal && (
-        <div className="p-4 rounded-xl bg-gradient-to-r from-[#1e1b4b] to-[#312e81] border-2 border-[#818cf8] text-white flex flex-wrap items-center justify-between gap-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#3730a3] border border-[#a5b4fc] flex items-center justify-center shrink-0">
-              <Moon className="w-5 h-5 text-[#fde047]" />
-            </div>
-            <div>
-              <h4 className="font-bold text-sm text-[#fef08a]">
-                Quarto da Sede · Deseja descansar até o amanhecer (06:00)?
-              </h4>
-              <p className="text-xs text-[#e0e7ff]">
-                Use o botão Dormir para avançar para o próximo dia e fazer suas lavouras regadas crescerem.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => onNavigateModal('sleep')}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#facc15] hover:bg-[#eab308] text-[#1e1b4b] cursor-pointer shrink-0 shadow-xs"
-          >
-            Ir para Cama (Dormir)
-          </button>
-        </div>
-      )}
-
       {/* Prévia ao Vivo 32-Bit da Sede & Fazendeiro */}
       <div className="p-5 rounded-xl bg-[#FAF5EC] border-2 border-[#D4B074] flex flex-col md:flex-row items-center justify-around gap-6">
         <div className="flex flex-col items-center gap-2">

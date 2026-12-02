@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CLIENT_PERK_DEFS,
-  DAY_END_HOUR,
   FISH_DEFS,
   FishId,
   GameState,
@@ -157,7 +156,6 @@ export const FishingModal: React.FC<FishingModalProps> = ({
 
   if (!isOpen) return null;
 
-  const hoursLeft = Math.max(0, DAY_END_HOUR - state.hour);
   const caughtSpeciesList = (Object.keys(FISH_DEFS) as FishId[]).filter(
     (id) => (state.inventory[id] || 0) > 0
   );
@@ -313,15 +311,10 @@ export const FishingModal: React.FC<FishingModalProps> = ({
                   <button
                     type="button"
                     onClick={startCasting}
-                    disabled={hoursLeft < 0.5}
-                    className="w-full py-3 px-4 rounded-xl bg-[#facc15] hover:bg-[#eab308] text-[#422006] font-display font-bold text-sm disabled:opacity-40 cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full py-3 px-4 rounded-xl bg-[#facc15] hover:bg-[#eab308] text-[#422006] font-display font-bold text-sm cursor-pointer flex items-center justify-center gap-2"
                   >
                     <Fish className="w-4 h-4" />
-                    <span>
-                      {hoursLeft < 0.5
-                        ? 'Tarde demais (Durma na Casa)'
-                        : 'Lançar Linha no Rio (-30 min)'}
-                    </span>
+                    <span>Lançar Linha no Rio (-30 min)</span>
                   </button>
                 </div>
               )}

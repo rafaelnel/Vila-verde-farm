@@ -407,7 +407,8 @@ export interface GameState {
   xp: number;
   level: number;
   day: number;
-  hour: number; // 6.0 a 22.0 (16 horas internas = 300 segundos reais = 5 minutos)
+  hour: number; // 0.0 a 24.0 (ciclo completo de 24h em 300 segundos reais)
+  hoursAwake?: number; // Horas seguidas sem dormir (>24h deixa o personagem progressivamente mais lento)
   weather: WeatherType;
   gameSpeed: 1 | 2 | 5; // Mantido sempre em 1 no relógio fixo de 5 minutos
   selectedTool: ToolType;
@@ -454,11 +455,17 @@ export interface GameState {
   };
 }
 
-// Constantes do Relógio Fixo de 5 Minutos por Dia (06:00 -> 22:00 = 16h = 960 min em 300s reais)
+// Constantes do Relógio Fixo de 24 Horas por Dia (00:00 -> 24:00 = 24h em 300s reais)
 export const DAY_START_HOUR = 6;
-export const DAY_END_HOUR = 22;
-export const REAL_SECONDS_PER_DAY = 300; // 5 minutos exatos
-export const GAME_HOURS_PER_REAL_SECOND = (DAY_END_HOUR - DAY_START_HOUR) / REAL_SECONDS_PER_DAY; // 16 / 300 = 0.053333... h/s (3.2 min/s)
+export const DAY_END_HOUR = 24;
+export const REAL_SECONDS_PER_DAY = 300; // 5 minutos exatos por dia de 24h
+export const GAME_HOURS_PER_REAL_SECOND = DAY_END_HOUR / REAL_SECONDS_PER_DAY; // 24 / 300 = 0.08 h/s (4.8 min/s)
+
+export function getPlayerFatigueSpeedMultiplier(hoursAwake = 0): number {
+  if (hoursAwake <= 24) return 1;
+  const overtime = hoursAwake - 24;
+  return Math.max(0.25, Number((1 - overtime * 0.055).toFixed(2)));
+}
 
 export const SCARECROW_PRICE = 240;
 export const MAX_BARN_LEVEL = 5;
@@ -1541,6 +1548,7 @@ export type GameModalTab =
   | 'staff'
   | 'orders'
   | 'customize'
+  | 'house'
   | 'settings'
   | 'merchant'
   | 'sleep';
