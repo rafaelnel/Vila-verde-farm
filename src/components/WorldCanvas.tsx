@@ -1,0 +1,1495 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ANIMAL_PENS,
+  AnimalType,
+  CROPS,
+  CharacterActionType,
+  ConstructionAnimEvent,
+  CropId,
+  GROVE_DEFS,
+  GameState,
+  GroveType,
+  MachineType,
+  PRODUCTS,
+  PlotActionEffect,
+  SCARECROW_PRICE,
+  StaffId,
+  getReservedOrderQuantities,
+  getSiloOccupancy,
+  getStorageLevelDef,
+  pickAutoRecipeForMachine,
+  pickSeedForFarmerRule,
+} from '../types';
+import { getCalendarInfo } from '../initialState';
+import {
+  GeneratedWorld,
+  PIXEL_SCALE,
+  TILE_PX,
+  WORLD_COLS,
+  WORLD_ROWS,
+  WorldBuilding,
+} from '../game/worldMap';
+import {
+  drawAnimalPen,
+  drawArtisanBuilding,
+  drawAutoFeederHopper,
+  drawButterfly,
+  drawConstructionScaffolding,
+  drawFarmPlot,
+  drawFarmhouse,
+  drawFieldCrow,
+  drawFishingPier,
+  drawGroundTile,
+  drawGroveBuilding,
+  drawMailbox,
+  drawMarketStall,
+  drawMineEntrance,
+  drawPixelFarmer,
+  drawPixelTractor,
+  drawPlotActionEffect,
+  drawScaredCrowFlight,
+  drawShippingBin,
+  drawSprinklerOnPlot,
+  drawStoneWell,
+  drawTractorGarage,
+  drawTravelingMerchantCart,
+  drawWorkbenchBuilding,
+  drawWorldProp,
+} from '../game/pixelSprites';
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+
+interface WorldCanvasProps {
+  world: GeneratedWorld;
+  state: GameState;
+  totalInventoryCount: number;
+  tractorAnimPlot: number | null;
+  plotEffects: PlotActionEffect[];
+  constructionAnims: ConstructionAnimEvent[];
+  playerAction: { type: CharacterActionType; label?: string } | null;
+  onPlotAction: (plotId: number, clientX: number, clientY: number) => void;
+  onUnlockLot: (lotIndex: number) => void;
+  onBuildingClick: (building: WorldBuilding, clientX: number, clientY: number) => void;
+  onMerchantClick: (clientX: number, clientY: number) => void;
+  onScareCrow: (crowId: string, clientX: number, clientY: number) => void;
+  onBuyScarecrow: () => void;
+  onStaffExecuteTask: (
+    staffId: StaffId,
+    targetId: number | AnimalType | MachineType | GroveType | 'sell'
+  ) => void;
+}
+
+interface HoverInfo {
+  title: string;
+  subtitle: string;
+  tx: number;
+  ty: number;
+  w: number;
+  h: number;
+}
+
+interface StaffAgent {
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  targetX: number;
+  targetY: number;
+  dir: 'down' | 'up' | 'left' | 'right';
+  isMoving: boolean;
+  actionType: CharacterActionType;
+  actionLabel?: string;
+  taskTarget: number | AnimalType | MachineType | GroveType | 'sell' | null;
+  actionTimer: number;
+  cooldownTimer: number;
+  shirt: string;
+  hat: string;
+  label: string;
+}
+
+export const WorldCanvas: React.FC<WorldCanvasProps> = ({
+  world,
+  state,
+  totalInventoryCount,
+  tractorAnimPlot,
+  plotEffects,
+  constructionAnims,
+  playerAction,
+  onPlotAction,
+  onUnlockLot,
+  onBuildingClick,
+  onMerchantClick,
+  onScareCrow,
+  onBuyScarecrow,
+  onStaffExecuteTask,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stateRef = useRef<GameState>(state);
+  const worldRef = useRef<GeneratedWorld>(world);
+  const totalInvRef = useRef<number>(totalInventoryCount);
+  const tractorAnimRef = useRef<number | null>(tractorAnimPlot);
+  const plotEffectsRef = useRef<PlotActionEffect[]>(plotEffects);
+  const constructionAnimsRef = useRef<ConstructionAnimEvent[]>(constructionAnims);
+  const playerActionRef = useRef<{ type: CharacterActionType; label?: string } | null>(playerAction);
+  const onStaffExecuteRef = useRef(onStaffExecuteTask);
+  const scaredCrowsRef = useRef<
+    { id: string; tx: number; ty: number; startedAt: number; duration: number }[]
+  >([]);
+  const prevCrowsRef = useRef(state.dynamicEvents?.crows || []);
+
+  // Se o jogador comprou o Espantalho Guardião enquanto havia corvos ativos, faz todos voarem batendo asas!
+  useEffect(() => {
+    const hasScarecrow = Boolean(state.hasScarecrow || state.dynamicEvents?.hasScarecrow);
+    if (hasScarecrow && prevCrowsRef.current.length > 0) {
+      const nowSec = performance.now() / 1000;
+      prevCrowsRef.current.forEach((c) => {
+        scaredCrowsRef.current.push({
+          id: `${c.id}_expelled_${Date.now()}`,
+          tx: c.tx,
+          ty: c.ty,
+          startedAt: nowSec,
+          duration: 1.15,
+        });
+      });
+    }
+    prevCrowsRef.current = state.dynamicEvents?.crows || [];
+  }, [state.hasScarecrow, state.dynamicEvents?.hasScarecrow, state.dynamicEvents?.crows]);
+
+  stateRef.current = state;
+  worldRef.current = world;
+  totalInvRef.current = totalInventoryCount;
+  tractorAnimRef.current = tractorAnimPlot;
+  plotEffectsRef.current = plotEffects;
+  constructionAnimsRef.current = constructionAnims;
+  playerActionRef.current = playerAction;
+  onStaffExecuteRef.current = onStaffExecuteTask;
+
+  const [zoom, setZoom] = useState<number>(0.75);
+  const zoomRef = useRef<number>(0.75);
+  zoomRef.current = zoom;
+
+  const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
+
+  const clampZoom = (val: number) => Math.max(0.25, Math.min(2.2, Number(val.toFixed(2))));
+
+  const handleFitWholeWorld = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setZoom(0.45);
+      return;
+    }
+    const fitW = canvas.clientWidth / (WORLD_COLS * TILE_PX * PIXEL_SCALE);
+    const fitH = canvas.clientHeight / (WORLD_ROWS * TILE_PX * PIXEL_SCALE);
+    setZoom(clampZoom(Math.min(fitW, fitH) * 0.96));
+  };
+
+  // Posição e movimento do personagem fazendeiro (em coordenadas de tile float)
+  const playerRef = useRef({
+    x: world.spawnX,
+    y: world.spawnY,
+    targetX: null as number | null,
+    targetY: null as number | null,
+    dir: 'down' as 'down' | 'up' | 'left' | 'right',
+    isMoving: false,
+  });
+
+  // Agentes físicos dos funcionários contratados que caminham até o local exato da tarefa
+  const staffAgentsRef = useRef<Record<StaffId, StaffAgent>>({
+    farmer: {
+      x: 10.5,
+      y: 9.2,
+      homeX: 10.5,
+      homeY: 9.2,
+      targetX: 10.5,
+      targetY: 9.2,
+      dir: 'down',
+      isMoving: false,
+      actionType: 'idle',
+      taskTarget: null,
+      actionTimer: 0,
+      cooldownTimer: 0.3,
+      shirt: '#22c55e',
+      hat: '#eab308',
+      label: 'Tonho',
+    },
+    harvester: {
+      x: 6.6,
+      y: 11.5,
+      homeX: 6.6,
+      homeY: 11.5,
+      targetX: 6.6,
+      targetY: 11.5,
+      dir: 'left',
+      isMoving: false,
+      actionType: 'idle',
+      taskTarget: null,
+      actionTimer: 0,
+      cooldownTimer: 0.4,
+      shirt: '#f97316',
+      hat: '#fde047',
+      label: 'Marina',
+    },
+    rancher: {
+      x: 24.5,
+      y: 11.5,
+      homeX: 24.5,
+      homeY: 11.5,
+      targetX: 24.5,
+      targetY: 11.5,
+      dir: 'down',
+      isMoving: false,
+      actionType: 'idle',
+      taskTarget: null,
+      actionTimer: 0,
+      cooldownTimer: 0.5,
+      shirt: '#8b5cf6',
+      hat: '#d97706',
+      label: 'Chico',
+    },
+    merchant: {
+      x: 19.5,
+      y: 5.8,
+      homeX: 19.5,
+      homeY: 5.8,
+      targetX: 19.5,
+      targetY: 5.8,
+      dir: 'down',
+      isMoving: false,
+      actionType: 'idle',
+      taskTarget: null,
+      actionTimer: 0,
+      cooldownTimer: 0.6,
+      shirt: '#ec4899',
+      hat: '#fef08a',
+      label: 'D. Benta',
+    },
+  });
+
+  // Resetar posição ao trocar de mundo
+  useEffect(() => {
+    playerRef.current.x = world.spawnX;
+    playerRef.current.y = world.spawnY;
+    playerRef.current.targetX = null;
+    playerRef.current.targetY = null;
+  }, [world]);
+
+  const cameraRef = useRef({ x: 0, y: 0 });
+  const keysRef = useRef<Set<string>>(new Set());
+  const hoverTileRef = useRef<{ tx: number; ty: number } | null>(null);
+  const isPointerDownRef = useRef<boolean>(false);
+  const lastDragPlotRef = useRef<number | null>(null);
+
+  // Capturar teclado WASD / Setas para andar livremente pelo mundo
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        keysRef.current.add(k);
+        playerRef.current.targetX = null;
+        playerRef.current.targetY = null;
+      }
+      if (k === ' ' || k === 'e') {
+        const p = playerRef.current;
+        const offsetX = p.dir === 'left' ? -0.9 : p.dir === 'right' ? 0.9 : 0;
+        const offsetY = p.dir === 'up' ? -0.9 : p.dir === 'down' ? 0.9 : 0;
+        const tx = Math.floor(p.x + offsetX);
+        const ty = Math.floor(p.y + offsetY);
+        const plotCoord = worldRef.current.plotByCoord.get(`${tx},${ty}`);
+        if (plotCoord) {
+          onPlotAction(plotCoord.plotId, window.innerWidth / 2, window.innerHeight / 2);
+        }
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [onPlotAction]);
+
+  // Converter coordenadas de mouse para tile do mundo
+  const screenToTile = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const scale = PIXEL_SCALE * zoomRef.current;
+    const screenX = clientX - rect.left;
+    const screenY = clientY - rect.top;
+    const worldPxX = screenX / scale + cameraRef.current.x;
+    const worldPxY = screenY / scale + cameraRef.current.y;
+    const tx = Math.floor(worldPxX / TILE_PX);
+    const ty = Math.floor(worldPxY / TILE_PX);
+    if (tx < 0 || ty < 0 || tx >= WORLD_COLS || ty >= WORLD_ROWS) return null;
+    return { tx, ty, worldTileX: worldPxX / TILE_PX, worldTileY: worldPxY / TILE_PX };
+  };
+
+  const findBuildingAt = (tx: number, ty: number): WorldBuilding | undefined => {
+    return worldRef.current.buildings.find(
+      (b) => tx >= b.tx && tx < b.tx + b.w && ty >= b.ty && ty < b.ty + b.h
+    );
+  };
+
+  const computeHoverInfo = (tx: number, ty: number): HoverInfo | null => {
+    const st = stateRef.current;
+    const w = worldRef.current;
+
+    // Prioridade 1 no Hover: Corvo ativo pousado em canteiro
+    const activeCrow = st.dynamicEvents?.crows?.find((c) => c.tx === tx && c.ty === ty);
+    if (activeCrow) {
+      return {
+        title: `Corvo Bicando a Lavoura! (${Math.ceil(activeCrow.remainingSec)}s restantes)`,
+        subtitle:
+          'CLIQUE AGORA para espantar o corvo antes que estrague a safra (+$15 Moedas e chance de Semente Bônus!)',
+        tx: activeCrow.tx,
+        ty: activeCrow.ty,
+        w: 1,
+        h: 1,
+      };
+    }
+
+    // Prioridade 2 no Hover: Carroça do Mercador Viajante na estrada superior
+    const merch = st.dynamicEvents?.merchant;
+    if (
+      merch &&
+      merch.active &&
+      tx >= merch.tx &&
+      tx < merch.tx + merch.w &&
+      ty >= merch.ty &&
+      ty < merch.ty + merch.h
+    ) {
+      const availableCount = merch.offers.filter((o) => !o.purchased).length;
+      return {
+        title: `Caravana do Mercador Viajante (${Math.ceil(merch.remainingSec)}s restantes)`,
+        subtitle: `Clique para negociar (${availableCount}/3 ofertas disponíveis: Semente Rara, Adubo Alquímico +50% Solo e Compra 2x!)`,
+        tx: merch.tx,
+        ty: merch.ty,
+        w: merch.w,
+        h: merch.h,
+      };
+    }
+
+    // Prioridade 2.5 no Hover: Poste ou Espantalho Guardião ao lado da horta inicial
+    const scarecrowProp = w.props.find((pr) => pr.type === 'scarecrow' && pr.tx === tx && pr.ty === ty);
+    if (scarecrowProp) {
+      const hasScarecrow = Boolean(st.hasScarecrow || st.dynamicEvents?.hasScarecrow);
+      return {
+        title: hasScarecrow
+          ? 'Espantalho Guardião Ativo (100% Protegido)'
+          : `Poste do Espantalho Guardião ($${SCARECROW_PRICE})`,
+        subtitle: hasScarecrow
+          ? 'Os corvos do início do jogo foram expulsos permanentemente de toda a sua fazenda!'
+          : `Clique aqui ou vá na Loja (Ferramentas) para comprar o Espantalho ($${SCARECROW_PRICE}) e expulsar todos os corvos!`,
+        tx: scarecrowProp.tx,
+        ty: scarecrowProp.ty,
+        w: 1,
+        h: 1,
+      };
+    }
+
+    const plotCoord = w.plotByCoord.get(`${tx},${ty}`);
+    if (plotCoord) {
+      const plot = st.plots[plotCoord.plotId];
+      if (!plot.unlocked) {
+        const lotPrices = [0, 320, 750, 1500];
+        const lotBound = w.lotBounds[plotCoord.lotIndex];
+        return {
+          title: `Lote Agrícola #${plotCoord.lotIndex + 1} (+9 Canteiros)`,
+          subtitle:
+            plotCoord.lotIndex === st.unlockedLots
+              ? `Clique para expandir por $${lotPrices[plotCoord.lotIndex]}`
+              : `Desbloqueie o Lote #${plotCoord.lotIndex} primeiro`,
+          tx: lotBound.tx,
+          ty: lotBound.ty,
+          w: 3,
+          h: 3,
+        };
+      }
+      const fert = plot.fertility ?? 100;
+      const cal = getCalendarInfo(st.day);
+      if (plot.cropId) {
+        const crop = CROPS[plot.cropId];
+        const pct = Math.floor(plot.growthProgress);
+        const inSeason = crop.favoredSeasons.includes(cal.seasonName);
+        const targetDays =
+          plot.isRegrowing && crop.regrowDays ? crop.regrowDays : crop.growthDays;
+        const daysShown = Number((plot.daysGrown ?? (pct / 100) * targetDays).toFixed(1));
+        return {
+          title: `${crop.name} · Dia ${daysShown}/${targetDays} · Solo ${fert}%${
+            inSeason ? ' · ★ Estação Favorita' : ''
+          }`,
+          subtitle:
+            pct >= 100
+              ? `Pronto para colher!${
+                  crop.regrowDays ? ` (Contínua: rebrota a cada ${crop.regrowDays} dias!)` : ''
+                }`
+              : `${
+                  plot.isWatered
+                    ? 'Regado hoje (cresce na virada da noite!)'
+                    : 'Solo Seco — Regue hoje ou use Aspersor para crescer à noite!'
+                }${plot.alchemicalBoost ? ' · Adubo Alquímico (+25%)' : plot.fertilized ? ' · Adubado' : ''}`,
+          tx,
+          ty,
+          w: 1,
+          h: 1,
+        };
+      }
+      const selectedCrop = CROPS[st.selectedSeed];
+      const isRotation = plot.lastCropId && plot.lastCropId !== st.selectedSeed;
+      const isSameCrop = plot.lastCropId && plot.lastCropId === st.selectedSeed;
+      return {
+        title: `Canteiro Fértil (Solo ${fert}%)`,
+        subtitle: `Plantar ${selectedCrop.name} (${selectedCrop.growthDays} dias${
+          selectedCrop.regrowDays ? `, contínua ${selectedCrop.regrowDays}d` : ''
+        })${
+          isRotation
+            ? ' · ♻ Rotação de Safra (+12% Fertilidade!)'
+            : isSameCrop
+            ? ' · Repetir mesma cultura (-10% Fertilidade)'
+            : ''
+        }`,
+        tx,
+        ty,
+        w: 1,
+        h: 1,
+      };
+    }
+
+    const bld = findBuildingAt(tx, ty);
+    if (bld) {
+      let subtitle = 'Clique para interagir';
+      if (bld.id === 'mailbox')
+        subtitle = 'Quadro de Encomendas Semanais, Contratos VIP & Meta de Domingo';
+      if (bld.id === 'shipping_bin') {
+        const stDef = getStorageLevelDef(st.barnLevel);
+        const siloOcc = getSiloOccupancy(st);
+        subtitle = `Celeiro Nv.${st.barnLevel}/5 (${totalInvRef.current}/${stDef.barnCapacity} produtos) · Silo (${siloOcc.total}/${stDef.siloCapacity} insumos) · Ver estoque interno`;
+      }
+      if (bld.id === 'market_stall') subtitle = 'Comprar Sementes, Pomar, Apiário e Expansões';
+      if (bld.id === 'tractor_garage')
+        subtitle =
+          st.tractorLevel > 0
+            ? `Trator Nv.${st.tractorLevel} pronto! Clique para melhorias`
+            : 'Comprar Trator Agrícola ($650)';
+      if (bld.id === 'well') subtitle = 'Poço de Água — Clique para regar a lavoura próxima';
+      if (bld.id === 'farmhouse')
+        subtitle = `${st.world.farmName} · Clique para DORMIR até 06:00, Pintar Casa & Guarda-Roupa`;
+      if (bld.id === 'mine_entrance') {
+        const pickLvl = st.miningProgress?.pickaxeLevel || 1;
+        subtitle = `Expedição de 2h para extrair Pedra, Cobre, Ferro e Ouro (Picareta Nv.${pickLvl}/4)`;
+      }
+      if (bld.id === 'workbench') {
+        subtitle =
+          'Oficina Mecânica: Fabrique Aspersores (Cobre/Ouro), Auto-Alimentadores e Cabanas de Equipe';
+      }
+      if (bld.id === 'fishing_pier') {
+        const calNow = getCalendarInfo(st.day);
+        subtitle = `Pescar no Rio (${calNow.seasonName}) — Mini-game de barra! Venda, entregue pedidos ou presenteie moradores (+❤)`;
+      }
+      if (bld.machineType) {
+        const mac = st.machines[bld.machineType];
+        subtitle = !mac.unlocked
+          ? `Construir por $${mac.buildPrice} (Nível ${mac.unlockLevel})`
+          : mac.readyOutputId
+          ? `Pronto! Clique para recolher ${mac.readyCount}x ${PRODUCTS[mac.readyOutputId].name}`
+          : mac.activeRecipeId
+          ? `Em produção (${Math.floor(mac.progress)}%)`
+          : 'Clique para iniciar receita artesanal';
+      }
+      if (bld.groveType) {
+        const grove = st.groves?.[bld.groveType];
+        const gDef = GROVE_DEFS[bld.groveType];
+        subtitle = !grove?.unlocked
+          ? `Construir ${gDef.name} por $${gDef.buildPrice} (Nível ${gDef.unlockLevel}) · ${gDef.passiveBonusText}`
+          : grove.readyProducts > 0
+          ? `Pronto! Clique para colher ${grove.readyProducts}x ${PRODUCTS[gDef.productId].name} (Nv.${grove.level}/3)`
+          : `Nv.${grove.level}/3 · Produzindo ${PRODUCTS[gDef.productId].name} (${Math.floor(grove.progress)}%) · ${gDef.passiveBonusText}`;
+      }
+      if (bld.animalType) {
+        const pen = st.animalPens[bld.animalType];
+        const def = ANIMAL_PENS[bld.animalType];
+        subtitle = !pen.unlocked
+          ? `Construir ${def.buildingName} ($${def.buildPrice})`
+          : pen.readyProducts > 0
+          ? `Recolher ${pen.readyProducts}x ${def.productName}!`
+          : pen.feedCount > 0
+          ? `${pen.count}/${def.maxCapacity} animais · Produzindo (${Math.floor(pen.progress)}%)`
+          : `Animais com fome! Clique para colocar Ração`;
+      }
+
+      return {
+        title: bld.label,
+        subtitle,
+        tx: bld.tx,
+        ty: bld.ty,
+        w: bld.w,
+        h: bld.h,
+      };
+    }
+
+    return null;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const hit = screenToTile(e.clientX, e.clientY);
+    if (!hit) return;
+
+    isPointerDownRef.current = true;
+    const { tx, ty, worldTileX, worldTileY } = hit;
+
+    // PRIORIDADE 0.1: Verificar PRIMEIRO se o clique atingiu a hitbox generosa de um Corvo ativo!
+    const activeCrows = stateRef.current.dynamicEvents?.crows || [];
+    const hitCrow = activeCrows.find(
+      (c) =>
+        (c.tx === tx && c.ty === ty) ||
+        Math.hypot(worldTileX - (c.tx + 0.5), worldTileY - (c.ty + 0.5)) <= 0.95
+    );
+    if (hitCrow) {
+      isPointerDownRef.current = false;
+      scaredCrowsRef.current.push({
+        id: `${hitCrow.id}_${Date.now()}`,
+        tx: hitCrow.tx,
+        ty: hitCrow.ty,
+        startedAt: performance.now() / 1000,
+        duration: 1.05,
+      });
+      playerRef.current.targetX = hitCrow.tx + 0.5;
+      playerRef.current.targetY = hitCrow.ty + 0.85;
+      onScareCrow(hitCrow.id, e.clientX, e.clientY);
+      return;
+    }
+
+    // PRIORIDADE 0.2: Verificar SEGUNDO se o clique atingiu a Carroça do Mercador Viajante!
+    const merch = stateRef.current.dynamicEvents?.merchant;
+    if (
+      merch &&
+      merch.active &&
+      worldTileX >= merch.tx - 0.35 &&
+      worldTileX <= merch.tx + merch.w + 0.35 &&
+      worldTileY >= merch.ty - 0.35 &&
+      worldTileY <= merch.ty + merch.h + 0.35
+    ) {
+      isPointerDownRef.current = false;
+      playerRef.current.targetX = merch.tx + merch.w / 2;
+      playerRef.current.targetY = Math.min(WORLD_ROWS - 2, merch.ty + merch.h + 0.4);
+      onMerchantClick(e.clientX, e.clientY);
+      return;
+    }
+
+    // PRIORIDADE 0.3: Clicar no poste do Espantalho Guardião (tx: 12, ty: 10) para comprá-lo e expulsar os corvos!
+    const scarecrowProp = worldRef.current.props.find(
+      (pr) => pr.type === 'scarecrow' && pr.tx === tx && pr.ty === ty
+    );
+    if (scarecrowProp) {
+      isPointerDownRef.current = false;
+      playerRef.current.targetX = scarecrowProp.tx + 0.5;
+      playerRef.current.targetY = scarecrowProp.ty + 0.85;
+      onBuyScarecrow();
+      return;
+    }
+
+    // 1. Checar se clicou em um canteiro da horta
+    const plotCoord = worldRef.current.plotByCoord.get(`${tx},${ty}`);
+    if (plotCoord) {
+      const plot = stateRef.current.plots[plotCoord.plotId];
+      if (!plot.unlocked) {
+        onUnlockLot(plotCoord.lotIndex);
+        return;
+      }
+      lastDragPlotRef.current = plotCoord.plotId;
+      playerRef.current.targetX = tx + 0.5;
+      playerRef.current.targetY = ty + 0.8;
+      onPlotAction(plotCoord.plotId, e.clientX, e.clientY);
+      return;
+    }
+
+    // 2. Checar se clicou em algum prédio/estrutura interativa
+    const bld = findBuildingAt(tx, ty);
+    if (bld) {
+      playerRef.current.targetX = bld.tx + bld.w / 2;
+      playerRef.current.targetY = Math.min(WORLD_ROWS - 2, bld.ty + bld.h + 0.4);
+      onBuildingClick(bld, e.clientX, e.clientY);
+      return;
+    }
+
+    // 3. Caso contrário, anda com o personagem fazendeiro até o ponto clicado no mapa!
+    if (worldRef.current.tiles[ty]?.[tx] !== 'water') {
+      playerRef.current.targetX = worldTileX;
+      playerRef.current.targetY = worldTileY;
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const hit = screenToTile(e.clientX, e.clientY);
+    if (!hit) {
+      hoverTileRef.current = null;
+      setHoverInfo(null);
+      return;
+    }
+
+    hoverTileRef.current = { tx: hit.tx, ty: hit.ty };
+    setHoverInfo(computeHoverInfo(hit.tx, hit.ty));
+
+    // Arrastar sobre vários canteiros continuamente (Drag-to-Plant/Water/Harvest)
+    if (isPointerDownRef.current) {
+      const plotCoord = worldRef.current.plotByCoord.get(`${hit.tx},${hit.ty}`);
+      if (plotCoord && lastDragPlotRef.current !== plotCoord.plotId) {
+        const plot = stateRef.current.plots[plotCoord.plotId];
+        if (plot.unlocked) {
+          lastDragPlotRef.current = plotCoord.plotId;
+          playerRef.current.targetX = hit.tx + 0.5;
+          playerRef.current.targetY = hit.ty + 0.8;
+          onPlotAction(plotCoord.plotId, e.clientX, e.clientY);
+        }
+      }
+    }
+  };
+
+  const handlePointerUp = () => {
+    isPointerDownRef.current = false;
+    lastDragPlotRef.current = null;
+  };
+
+  // Loop de renderização 60fps no Canvas 2D
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const butterflies = [
+      { bx: 6.5, by: 10.2, color: '#ffffff', speed: 0.7 },
+      { bx: 17.5, by: 13.8, color: '#fde047', speed: 0.9 },
+      { bx: 26.2, by: 6.1, color: '#f9a8d4', speed: 0.8 },
+      { bx: 11.4, by: 18.2, color: '#93c5fd', speed: 0.6 },
+    ];
+
+    // Localiza a próxima tarefa real para cada funcionário contratado caminhar até lá
+    const findNextStaffTask = (
+      sId: StaffId,
+      agent: StaffAgent,
+      st: GameState,
+      w: GeneratedWorld
+    ): {
+      targetId: number | AnimalType | MachineType | GroveType | 'sell';
+      tx: number;
+      ty: number;
+      actionType: CharacterActionType;
+      actionLabel: string;
+    } | null => {
+      const stDef = getStorageLevelDef(st.barnLevel);
+      const siloOcc = getSiloOccupancy(st);
+
+      if (sId === 'farmer') {
+        // Tonho Lavrador: Colhe plantas maduras, Planta seguindo a Regra Inteligente, e no Nv.1 NÃO rega (use Aspersores!)
+        const cal = getCalendarInfo(st.day);
+        const farmerLvl = st.staff.farmer.level || 1;
+        const canWaterPlots = farmerLvl >= 2;
+
+        let bestPlot: {
+          id: number;
+          tx: number;
+          ty: number;
+          dist: number;
+          taskKind: 'harvest' | 'water' | 'plant';
+        } | null = null;
+
+        for (const pc of w.plotCoords) {
+          const p = st.plots[pc.plotId];
+          if (!p || !p.unlocked) continue;
+          const isHarvestTask = Boolean(
+            p.cropId && p.growthProgress >= 100 && totalInvRef.current < stDef.barnCapacity
+          );
+          const isWaterTask = Boolean(
+            canWaterPlots && p.cropId && !p.isWatered && p.growthProgress < 100
+          );
+          const isPlantTask = Boolean(
+            !p.cropId && pickSeedForFarmerRule(st, p, cal.seasonName) !== null
+          );
+
+          if (!isHarvestTask && !isWaterTask && !isPlantTask) continue;
+
+          const taskKind: 'harvest' | 'water' | 'plant' = isHarvestTask
+            ? 'harvest'
+            : isWaterTask
+            ? 'water'
+            : 'plant';
+
+          const priorityBonus = isHarvestTask ? 10 : isWaterTask ? 5 : 0;
+          const dist = Math.hypot(pc.tx + 0.5 - agent.x, pc.ty + 0.65 - agent.y) - priorityBonus;
+          if (!bestPlot || dist < bestPlot.dist) {
+            bestPlot = {
+              id: pc.plotId,
+              tx: pc.tx + 0.5,
+              ty: pc.ty + 0.65,
+              dist,
+              taskKind,
+            };
+          }
+        }
+
+        if (bestPlot) {
+          return {
+            targetId: bestPlot.id,
+            tx: bestPlot.tx,
+            ty: bestPlot.ty,
+            actionType: bestPlot.taskKind,
+            actionLabel:
+              bestPlot.taskKind === 'harvest'
+                ? 'Colhendo'
+                : bestPlot.taskKind === 'water'
+                ? 'Regando'
+                : 'Plantando',
+          };
+        }
+
+        // Se a lavoura estiver em dia, Tonho também recolhe Maçãs do Pomar ou Mel do Apiário!
+        for (const gType of ['orchard', 'apiary'] as GroveType[]) {
+          const grove = st.groves?.[gType];
+          if (
+            grove?.unlocked &&
+            grove.readyProducts > 0 &&
+            totalInvRef.current + grove.readyProducts <= stDef.barnCapacity
+          ) {
+            const bld = w.buildings.find((b) => b.groveType === gType);
+            if (bld) {
+              return {
+                targetId: gType,
+                tx: bld.tx + bld.w + 0.25,
+                ty: bld.ty + bld.h * 0.6,
+                actionType: 'harvest',
+                actionLabel: gType === 'orchard' ? 'Colhendo Maçãs' : 'Colhendo Mel',
+              };
+            }
+          }
+        }
+      } else if (sId === 'harvester') {
+        // Marina Mão-na-Massa: Produz automaticamente 1 produto em cada local (Moinho, Queijaria e Padaria)!
+        const machineTypes: MachineType[] = ['windmill', 'dairy', 'bakery'];
+        for (const mType of machineTypes) {
+          const mac = st.machines[mType];
+          if (!mac || !mac.unlocked) continue;
+
+          const canCollect =
+            Boolean(mac.readyOutputId) &&
+            (mac.readyOutputId === 'animal_feed'
+              ? siloOcc.total + mac.readyCount <= stDef.siloCapacity
+              : totalInvRef.current + mac.readyCount <= stDef.barnCapacity);
+
+          const nextRecipe =
+            !mac.activeRecipeId && !mac.readyOutputId
+              ? pickAutoRecipeForMachine(mType, st)
+              : null;
+
+          if (!canCollect && !nextRecipe) continue;
+
+          const bld = w.buildings.find((b) => b.machineType === mType);
+          if (bld) {
+            return {
+              targetId: mType,
+              tx: bld.tx + bld.w + 0.35,
+              ty: bld.ty + bld.h * 0.65,
+              actionType: canCollect ? 'harvest' : 'build',
+              actionLabel: canCollect
+                ? `Recolhendo ${mac.readyOutputId ? PRODUCTS[mac.readyOutputId].name.split(' ')[0] : ''}`
+                : `Produzindo ${nextRecipe ? PRODUCTS[nextRecipe.outputId].name.split(' ')[0] : ''}`,
+            };
+          }
+        }
+      } else if (sId === 'rancher') {
+        const animalTypes: AnimalType[] = ['chicken', 'cow', 'sheep', 'pig'];
+        for (const aType of animalTypes) {
+          const pen = st.animalPens[aType];
+          if (!pen || !pen.unlocked || pen.count <= 0) continue;
+          const canCollect =
+            pen.readyProducts > 0 && totalInvRef.current + pen.readyProducts <= st.barnCapacity;
+          const canFeed = pen.feedCount < pen.count && (st.inventory.animal_feed || 0) > 0;
+          if (!canCollect && !canFeed) continue;
+
+          const bld = w.buildings.find((b) => b.animalType === aType);
+          if (bld) {
+            return {
+              targetId: aType,
+              tx: bld.tx + bld.w * 0.5,
+              ty: bld.ty + bld.h - 0.35,
+              actionType: canCollect ? 'harvest' : 'feed',
+              actionLabel: canCollect ? 'Recolhendo' : 'Alimentando',
+            };
+          }
+        }
+
+        // Chico também pode colher Maçãs do Pomar ou Mel do Apiário quando os animais estão cuidados!
+        for (const gType of ['orchard', 'apiary'] as GroveType[]) {
+          const grove = st.groves?.[gType];
+          if (
+            grove?.unlocked &&
+            grove.readyProducts > 0 &&
+            totalInvRef.current + grove.readyProducts <= stDef.barnCapacity
+          ) {
+            const bld = w.buildings.find((b) => b.groveType === gType);
+            if (bld) {
+              return {
+                targetId: gType,
+                tx: bld.tx + bld.w + 0.25,
+                ty: bld.ty + bld.h * 0.6,
+                actionType: 'harvest',
+                actionLabel: gType === 'orchard' ? 'Colhendo Maçãs' : 'Colhendo Mel',
+              };
+            }
+          }
+        }
+      } else if (sId === 'merchant') {
+        if (totalInvRef.current >= Math.floor(st.barnCapacity * 0.8)) {
+          const protectOrders = st.workerRules?.merchantProtectOrders ?? true;
+          const reserved = protectOrders ? getReservedOrderQuantities(st.orders) : {};
+          const hasSurplus = Object.entries(st.inventory).some(([k, qty]) => {
+            if (k === 'animal_feed') return false;
+            const res = reserved[k as keyof typeof reserved] || 0;
+            return (qty || 0) - res > 2;
+          });
+          if (hasSurplus) {
+            const bin = w.buildings.find((b) => b.id === 'shipping_bin');
+            return {
+              targetId: 'sell',
+              tx: bin ? bin.tx + 2.5 : 20.5,
+              ty: bin ? bin.ty + bin.h + 0.2 : 5.2,
+              actionType: 'sell',
+              actionLabel: 'Vendendo',
+            };
+          }
+        }
+      }
+
+      return null;
+    };
+
+    const render = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const timeSec = now / 1000;
+
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
+
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const viewW = canvas.clientWidth;
+      const viewH = canvas.clientHeight;
+      if (canvas.width !== Math.floor(viewW * dpr) || canvas.height !== Math.floor(viewH * dpr)) {
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        rafId = requestAnimationFrame(render);
+        return;
+      }
+
+      const st = stateRef.current;
+      const w = worldRef.current;
+      const p = playerRef.current;
+
+      // 1. Atualizar movimento do fazendeiro (Teclado ou Clique)
+      let vx = 0;
+      let vy = 0;
+      const keys = keysRef.current;
+      if (keys.has('w') || keys.has('arrowup')) vy -= 1;
+      if (keys.has('s') || keys.has('arrowdown')) vy += 1;
+      if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
+      if (keys.has('d') || keys.has('arrowright')) vx += 1;
+
+      const moveSpeed = 5.4;
+
+      if (vx !== 0 || vy !== 0) {
+        const len = Math.hypot(vx, vy);
+        vx /= len;
+        vy /= len;
+        p.isMoving = true;
+      } else if (p.targetX !== null && p.targetY !== null) {
+        const dx = p.targetX - p.x;
+        const dy = p.targetY - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.14) {
+          vx = dx / dist;
+          vy = dy / dist;
+          p.isMoving = true;
+        } else {
+          p.targetX = null;
+          p.targetY = null;
+          p.isMoving = false;
+        }
+      } else {
+        p.isMoving = false;
+      }
+
+      if (p.isMoving) {
+        if (Math.abs(vx) > Math.abs(vy)) {
+          p.dir = vx < 0 ? 'left' : 'right';
+        } else {
+          p.dir = vy < 0 ? 'up' : 'down';
+        }
+
+        const nextX = Math.max(1.5, Math.min(WORLD_COLS - 1.5, p.x + vx * moveSpeed * dt));
+        const nextY = Math.max(2.0, Math.min(WORLD_ROWS - 1.5, p.y + vy * moveSpeed * dt));
+
+        const targetTile = w.tiles[Math.floor(nextY)]?.[Math.floor(nextX)];
+        if (targetTile !== 'water') {
+          p.x = nextX;
+          p.y = nextY;
+        } else {
+          p.targetX = null;
+          p.targetY = null;
+        }
+      }
+
+      // 1.5 Atualizar IA de deslocamento e ação dos Funcionários Contratados (ritmo constante + Nível de Treinamento 1..5!)
+      const baseStaffSpeed = 3.9;
+      (['farmer', 'harvester', 'rancher', 'merchant'] as StaffId[]).forEach((sId, idx) => {
+        const stf = st.staff[sId];
+        const agent = staffAgentsRef.current[sId];
+        if (!stf.hired || !stf.active) {
+          agent.taskTarget = null;
+          agent.actionType = 'idle';
+          agent.actionLabel = undefined;
+          agent.isMoving = false;
+          return;
+        }
+
+        const staffLvl = stf.level || 1;
+        const trainSpeedMult = 1 + (staffLvl - 1) * 0.16;
+        const staffSpeed = baseStaffSpeed * trainSpeedMult;
+
+        // Se está executando a animação da ação no local
+        if (agent.actionTimer > 0) {
+          agent.actionTimer -= dt * trainSpeedMult;
+          agent.isMoving = false;
+          if (agent.actionTimer <= 0 && agent.taskTarget !== null) {
+            const completedTarget = agent.taskTarget;
+            agent.taskTarget = null;
+            agent.actionType = 'idle';
+            agent.actionLabel = undefined;
+            agent.cooldownTimer = Math.max(0.1, 0.25 / trainSpeedMult);
+            onStaffExecuteRef.current(sId, completedTarget);
+          }
+          return;
+        }
+
+        if (agent.cooldownTimer > 0) {
+          agent.cooldownTimer -= dt;
+        }
+
+        // Se não tem tarefa ativa, procurar uma tarefa real no mapa
+        if (agent.taskTarget === null && agent.cooldownTimer <= 0) {
+          const nextTask = findNextStaffTask(sId, agent, st, w);
+          if (nextTask) {
+            agent.taskTarget = nextTask.targetId;
+            agent.targetX = nextTask.tx;
+            agent.targetY = nextTask.ty;
+            agent.actionType = nextTask.actionType;
+            agent.actionLabel = `Indo: ${nextTask.actionLabel}`;
+          } else {
+            agent.cooldownTimer = 0.6;
+            // Passeio suave perto da estação base quando não há serviço pendente
+            const idleAngle = timeSec * 0.55 + idx * 1.7;
+            agent.targetX = agent.homeX + Math.cos(idleAngle) * 1.1;
+            agent.targetY = agent.homeY + Math.sin(idleAngle) * 0.65;
+            agent.actionType = 'idle';
+            agent.actionLabel = undefined;
+          }
+        }
+
+        // Caminhar até (targetX, targetY)
+        const dx = agent.targetX - agent.x;
+        const dy = agent.targetY - agent.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 0.18) {
+          const step = Math.min(dist, staffSpeed * dt);
+          agent.x += (dx / dist) * step;
+          agent.y += (dy / dist) * step;
+          agent.isMoving = true;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            agent.dir = dx < 0 ? 'left' : 'right';
+          } else {
+            agent.dir = dy < 0 ? 'up' : 'down';
+          }
+        } else {
+          agent.isMoving = false;
+          // Chegou no destino da tarefa! Iniciar animação da ação no local
+          if (agent.taskTarget !== null) {
+            agent.actionTimer = 0.88 / trainSpeedMult;
+            if (agent.actionLabel?.startsWith('Indo: ')) {
+              agent.actionLabel = agent.actionLabel.replace('Indo: ', '');
+            }
+          }
+        }
+      });
+
+      // 2. Câmera suave acompanhando o fazendeiro
+      const scale = PIXEL_SCALE * zoomRef.current;
+      const visibleWorldW = viewW / scale;
+      const visibleWorldH = viewH / scale;
+      const worldTotalW = WORLD_COLS * TILE_PX;
+      const worldTotalH = WORLD_ROWS * TILE_PX;
+
+      let desiredCamX = p.x * TILE_PX - visibleWorldW / 2;
+      let desiredCamY = p.y * TILE_PX - visibleWorldH / 2;
+
+      if (visibleWorldW >= worldTotalW) {
+        desiredCamX = (worldTotalW - visibleWorldW) / 2;
+      } else {
+        desiredCamX = Math.max(0, Math.min(worldTotalW - visibleWorldW, desiredCamX));
+      }
+
+      if (visibleWorldH >= worldTotalH) {
+        desiredCamY = (worldTotalH - visibleWorldH) / 2;
+      } else {
+        desiredCamY = Math.max(0, Math.min(worldTotalH - visibleWorldH, desiredCamY));
+      }
+
+      cameraRef.current.x += (desiredCamX - cameraRef.current.x) * Math.min(1, dt * 8);
+      cameraRef.current.y += (desiredCamY - cameraRef.current.y) * Math.min(1, dt * 8);
+
+      // 3. Configurar transformação Pixel-Perfect 32-Bit
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+
+      ctx.fillStyle = '#3b7a1e';
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.translate(-Math.round(cameraRef.current.x), -Math.round(cameraRef.current.y));
+
+      // 4. Desenhar Terreno Base
+      for (let ty = 0; ty < WORLD_ROWS; ty++) {
+        for (let tx = 0; tx < WORLD_COLS; tx++) {
+          drawGroundTile(ctx, tx, ty, w.tiles[ty][tx], w.tileNoise[ty][tx], w.tiles, timeSec);
+        }
+      }
+
+      // 5. Desenhar os 36 Canteiros da Horta
+      w.plotCoords.forEach((pc) => {
+        const plot = st.plots[pc.plotId];
+        drawFarmPlot(
+          ctx,
+          pc.tx,
+          pc.ty,
+          plot.unlocked,
+          plot.cropId,
+          plot.growthProgress,
+          plot.isWatered,
+          plot.fertilized,
+          timeSec,
+          plot.fertility ?? 100
+        );
+      });
+
+      // 5.2 Desenhar Aspersores Mecânicos (Básico e Ouro) instalados nos canteiros
+      if (st.sprinklers?.placed?.length) {
+        st.sprinklers.placed.forEach((sp) => {
+          if (sp.tier === 'basic' && typeof sp.plotId === 'number') {
+            const pc = w.plotCoords[sp.plotId];
+            if (pc) {
+              drawSprinklerOnPlot(ctx, pc.tx, pc.ty, 'basic', timeSec);
+            }
+          } else if (sp.tier === 'gold' && typeof sp.lotIndex === 'number') {
+            const centerPlotId = sp.lotIndex * 9 + 4;
+            const pc = w.plotCoords[centerPlotId];
+            if (pc) {
+              drawSprinklerOnPlot(ctx, pc.tx, pc.ty, 'gold', timeSec);
+            }
+          }
+        });
+      }
+
+      // 5.5 Desenhar efeitos visuais animados nos canteiros (plantar, regar, colher, adubar, alimentar, vender)
+      plotEffectsRef.current.forEach((eff) => {
+        drawPlotActionEffect(ctx, eff, timeSec);
+      });
+
+      // 5.6 Desenhar Corvos Ativos pousados nos canteiros (com anel circular de urgência de 18s!)
+      const activeCrows = st.dynamicEvents?.crows || [];
+      activeCrows.forEach((crow) => {
+        drawFieldCrow(
+          ctx,
+          crow.tx,
+          crow.ty,
+          crow.remainingSec,
+          crow.maxSec || 18,
+          timeSec
+        );
+      });
+
+      // 5.7 Desenhar Corvos Espantados batendo asas e voando para fora do mapa!
+      scaredCrowsRef.current = scaredCrowsRef.current.filter(
+        (sc) => timeSec - sc.startedAt < sc.duration
+      );
+      scaredCrowsRef.current.forEach((sc) => {
+        drawScaredCrowFlight(
+          ctx,
+          sc.tx,
+          sc.ty,
+          timeSec - sc.startedAt,
+          sc.duration,
+          timeSec
+        );
+      });
+
+      // Plaquinha "Lote #X" nos lotes bloqueados clicáveis
+      const lotPrices = [0, 320, 750, 1500];
+      w.lotBounds.forEach((lb) => {
+        if (lb.lotIndex >= st.unlockedLots) {
+          const cx = (lb.tx + 1.5) * TILE_PX;
+          const cy = (lb.ty + 1.5) * TILE_PX;
+          ctx.fillStyle = '#4e260e';
+          ctx.fillRect(cx - 36, cy - 13, 72, 26);
+          ctx.fillStyle = lb.lotIndex === st.unlockedLots ? '#f6dfad' : '#cbb289';
+          ctx.fillRect(cx - 34, cy - 11, 68, 22);
+          ctx.fillStyle = '#3b210e';
+          ctx.font = 'bold 10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`$${lotPrices[lb.lotIndex]}`, cx, cy + 3.5);
+        }
+      });
+
+      // 6. Desenhar Estruturas e Prédios Interativos (com evolução visual do Armazém/Silo e animações de produção)
+      const readyOrders = st.orders.some(
+        (o) =>
+          !o.completed &&
+          o.requirements.every((r) => (st.inventory[r.itemId] || 0) >= r.count)
+      );
+      const stDef = getStorageLevelDef(st.barnLevel);
+      const siloOcc = getSiloOccupancy(st);
+      const barnFillRatio = totalInvRef.current / Math.max(1, stDef.barnCapacity);
+      const siloFillRatio = siloOcc.total / Math.max(1, stDef.siloCapacity);
+
+      w.buildings.forEach((b) => {
+        if (b.id === 'farmhouse') {
+          drawFarmhouse(ctx, b.tx, b.ty, st.world.wallColor, st.world.roofColor);
+        } else if (b.id === 'mailbox') {
+          drawMailbox(ctx, b.tx, b.ty, readyOrders, timeSec);
+        } else if (b.id === 'shipping_bin') {
+          drawShippingBin(
+            ctx,
+            b.tx,
+            b.ty,
+            barnFillRatio,
+            st.barnLevel,
+            siloFillRatio,
+            st.inventory,
+            st.seeds,
+            st.fertilizerStock,
+            stDef.barnCapacity,
+            stDef.siloCapacity
+          );
+        } else if (b.id === 'well') {
+          drawStoneWell(ctx, b.tx, b.ty);
+        } else if (b.id === 'market_stall') {
+          drawMarketStall(ctx, b.tx, b.ty);
+        } else if (b.id === 'tractor_garage') {
+          drawTractorGarage(ctx, b.tx, b.ty, st.tractorLevel);
+        } else if (b.id === 'mine_entrance') {
+          drawMineEntrance(ctx, b.tx, b.ty, st.miningProgress?.pickaxeLevel || 1, timeSec);
+        } else if (b.id === 'workbench') {
+          drawWorkbenchBuilding(ctx, b.tx, b.ty, timeSec);
+        } else if (b.id === 'fishing_pier') {
+          drawFishingPier(ctx, b.tx, b.ty, timeSec);
+        } else if (b.machineType) {
+          const mac = st.machines[b.machineType];
+          drawArtisanBuilding(
+            ctx,
+            b.tx,
+            b.ty,
+            b.machineType,
+            mac.unlocked,
+            Boolean(mac.activeRecipeId),
+            Boolean(mac.readyOutputId),
+            timeSec,
+            mac.progress
+          );
+        } else if (b.groveType) {
+          const grove = st.groves?.[b.groveType] || {
+            id: b.groveType,
+            unlocked: false,
+            level: 1,
+            progress: 0,
+            readyProducts: 0,
+          };
+          drawGroveBuilding(
+            ctx,
+            b.tx,
+            b.ty,
+            b.groveType,
+            grove.unlocked,
+            grove.level || 1,
+            grove.readyProducts || 0,
+            grove.progress || 0,
+            timeSec
+          );
+        } else if (b.animalType) {
+          const pen = st.animalPens[b.animalType];
+          drawAnimalPen(
+            ctx,
+            b.tx,
+            b.ty,
+            b.w,
+            b.h,
+            b.animalType,
+            pen.unlocked,
+            pen.count,
+            pen.feedCount,
+            pen.readyProducts,
+            timeSec,
+            pen.progress,
+            st.world.fenceColor,
+            st.world.wallColor
+          );
+          if (pen.unlocked && st.sprinklers?.autoFeeders?.[b.animalType]) {
+            drawAutoFeederHopper(ctx, b.tx, b.ty);
+          }
+        }
+      });
+
+      // 6.2 Desenhar a Carroça do Mercador Viajante estacionada na estrada superior quando ativa!
+      const activeMerchant = st.dynamicEvents?.merchant;
+      if (activeMerchant && activeMerchant.active) {
+        drawTravelingMerchantCart(
+          ctx,
+          activeMerchant.tx,
+          activeMerchant.ty,
+          activeMerchant.remainingSec,
+          timeSec,
+          activeMerchant.offers.some((o) => !o.purchased)
+        );
+      }
+
+      // 6.5 Desenhar Andaimes, Poeira e Martelos das Construções / Evoluções em andamento
+      constructionAnimsRef.current.forEach((anim) => {
+        drawConstructionScaffolding(ctx, anim, timeSec);
+      });
+
+      // 7. Desenhar Cercas, Árvores, Cerejeiras, Arbustos e Espantalho (ordenados por Y)
+      const hasScarecrow = Boolean(st.hasScarecrow || st.dynamicEvents?.hasScarecrow);
+      const sortedProps = [...w.props].sort((a, b) => a.ty - b.ty);
+      sortedProps.forEach((prop) => {
+        if (prop.ty <= Math.floor(p.y)) {
+          drawWorldProp(
+            ctx,
+            prop.tx,
+            prop.ty,
+            prop.type,
+            prop.variant,
+            timeSec,
+            st.world.fenceColor,
+            hasScarecrow
+          );
+        }
+      });
+
+      // 8. Desenhar Funcionários Contratados caminhando até cada tarefa e executando a animação!
+      (['farmer', 'harvester', 'rancher', 'merchant'] as StaffId[]).forEach((sId) => {
+        const stf = st.staff[sId];
+        if (!stf.hired || !stf.active) return;
+        const agent = staffAgentsRef.current[sId];
+        const activeAnimType: CharacterActionType =
+          agent.actionTimer > 0
+            ? agent.actionType
+            : agent.isMoving
+            ? 'walk'
+            : 'idle';
+        const staffLvl = stf.level || 1;
+
+        drawPixelFarmer(
+          ctx,
+          agent.x * TILE_PX,
+          agent.y * TILE_PX,
+          agent.shirt,
+          '#1e3a8a',
+          agent.hat,
+          agent.isMoving,
+          agent.dir,
+          timeSec,
+          staffLvl > 1 ? `${agent.label} Nv.${staffLvl}` : agent.label,
+          activeAnimType,
+          agent.actionLabel
+        );
+      });
+
+      // 9. Desenhar o Personagem Principal (Fazendeiro do Jogador com Animação de Ação!)
+      const pAct = playerActionRef.current;
+      drawPixelFarmer(
+        ctx,
+        p.x * TILE_PX,
+        p.y * TILE_PX,
+        st.world.shirtColor,
+        st.world.overallColor,
+        st.world.hatColor || '#d49a42',
+        p.isMoving,
+        p.dir,
+        timeSec,
+        st.world.farmerName,
+        pAct ? pAct.type : p.isMoving ? 'walk' : 'idle',
+        pAct?.label,
+        st.world.skinColor || '#f7c6a0'
+      );
+
+      // Animação do Trator 32-bit passando sobre a lavoura!
+      if (tractorAnimRef.current !== null) {
+        const pc = w.plotCoords[tractorAnimRef.current];
+        if (pc) {
+          const jitter = Math.sin(timeSec * 30) * 1.5;
+          drawPixelTractor(ctx, pc.tx * TILE_PX - 10, pc.ty * TILE_PX - 6 + jitter, 1);
+        }
+      }
+
+      // Props à frente do jogador (profundidade correta)
+      sortedProps.forEach((prop) => {
+        if (prop.ty > Math.floor(p.y)) {
+          drawWorldProp(
+            ctx,
+            prop.tx,
+            prop.ty,
+            prop.type,
+            prop.variant,
+            timeSec,
+            st.world.fenceColor,
+            hasScarecrow
+          );
+        }
+      });
+
+      // 10. Borboletas voando pelo campo
+      butterflies.forEach((bf, i) => {
+        const bx = (bf.bx + Math.sin(timeSec * bf.speed + i) * 2.2) * TILE_PX;
+        const by = (bf.by + Math.cos(timeSec * bf.speed * 1.3 + i) * 1.4) * TILE_PX;
+        drawButterfly(ctx, bx, by, timeSec, bf.color);
+      });
+
+      // 11. Realce do Tile / Construção sob o cursor do mouse
+      if (hoverTileRef.current) {
+        const ht = hoverTileRef.current;
+        const bld = findBuildingAt(ht.tx, ht.ty);
+        const hx = (bld ? bld.tx : ht.tx) * TILE_PX;
+        const hy = (bld ? bld.ty : ht.ty) * TILE_PX;
+        const hw = (bld ? bld.w : 1) * TILE_PX;
+        const hh = (bld ? bld.h : 1) * TILE_PX;
+
+        ctx.strokeStyle = '#fff3b0';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(hx + 1, hy + 1, hw - 2, hh - 2);
+      }
+
+      ctx.restore();
+
+      // 12. Iluminação Dinâmica do Ciclo Dia/Tarde/Pôr-do-Sol e Chuva
+      if (st.hour >= 17.5) {
+        const eveningAlpha = Math.min(0.32, (st.hour - 17.5) * 0.08);
+        ctx.fillStyle = `rgba(180, 72, 24, ${eveningAlpha})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+      } else if (st.weather === 'rainy') {
+        ctx.fillStyle = 'rgba(20, 58, 92, 0.16)';
+        ctx.fillRect(0, 0, viewW, viewH);
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < 42; i++) {
+          const rx = ((i * 97 + timeSec * 160) % (viewW + 100)) - 50;
+          const ry = ((i * 63 + timeSec * 480) % (viewH + 60)) - 30;
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx - 5, ry + 14);
+        }
+        ctx.stroke();
+      }
+
+      rafId = requestAnimationFrame(render);
+    };
+
+    rafId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const delta = e.deltaY > 0 ? -0.08 : 0.08;
+    setZoom((z) => clampZoom(z + delta));
+  };
+
+  return (
+    <div className="relative w-full h-full overflow-hidden">
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onWheel={handleWheel}
+        className="w-full h-full block pixel-canvas cursor-pointer touch-none"
+      />
+
+      {/* Tooltip contextual flutuante ao passar o mouse sobre canteiros ou construções */}
+      {hoverInfo && (
+        <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-30 wood-panel rounded-xl px-4 py-1.5 text-center max-w-md">
+          <div className="font-display font-bold text-sm text-[#4e2a12] leading-tight">
+            {hoverInfo.title}
+          </div>
+          <div className="text-[11px] font-medium text-[#6b3b1a] leading-tight mt-0.5">
+            {hoverInfo.subtitle}
+          </div>
+        </div>
+      )}
+
+      {/* Controles de Zoom Out Amplo (25% a 220% + Mapa Inteiro) e Dica de Teclado */}
+      <div className="fixed bottom-24 left-3 z-20 flex flex-col gap-1.5">
+        <div className="wood-panel rounded-xl p-1.5 flex items-center gap-1">
+          <button
+            onClick={() => setZoom((z) => clampZoom(z - 0.12))}
+            disabled={zoom <= 0.25}
+            className="p-1.5 rounded-lg hover:bg-[#e8c688] disabled:opacity-40 text-[#4e2a12] cursor-pointer"
+            title="Dar mais Zoom Out (Afastar Câmera)"
+            aria-label="Afastar câmera"
+          >
+            <ZoomOut className="w-4 h-4" />
+          </button>
+
+          <button
+            onClick={() => setZoom(0.75)}
+            className="text-[11px] font-mono-num font-bold text-[#4e2a12] px-1.5 py-0.5 rounded hover:bg-[#e8c688] cursor-pointer"
+            title="Clique para restaurar Zoom Padrão (75%)"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+
+          <button
+            onClick={() => setZoom((z) => clampZoom(z + 0.12))}
+            disabled={zoom >= 2.2}
+            className="p-1.5 rounded-lg hover:bg-[#e8c688] disabled:opacity-40 text-[#4e2a12] cursor-pointer"
+            title="Zoom In (Aproximar Câmera)"
+            aria-label="Aproximar câmera"
+          >
+            <ZoomIn className="w-4 h-4" />
+          </button>
+
+          <div className="w-px h-4 bg-[#9a5d2e]/40 mx-0.5" />
+
+          <button
+            onClick={handleFitWholeWorld}
+            className="px-2 py-1 rounded-lg bg-[#6b3b1a] text-[#fff9eb] hover:bg-[#4e2a12] text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            title="Ver o Mundo Todo na Tela (Zoom Out Panorâmico)"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+            <span>Mapa Todo</span>
+          </button>
+        </div>
+
+        <div className="hidden md:block wood-panel-dark text-[#fcebc5] rounded-lg px-2.5 py-1 text-[11px] opacity-90">
+          Pixel Art 32-Bit · Scroll = Zoom (25%–220%) · WASD = Andar
+        </div>
+      </div>
+    </div>
+  );
+};

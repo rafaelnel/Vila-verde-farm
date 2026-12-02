@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Pixelify Sans', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: #2b4c1d;
+    color: #3a2312;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.pixel-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Estilo rústico de moldura de madeira 16-bits (Stardew-inspired) */
+.wood-panel {
+  background-color: #f6dfad;
+  border: 3px solid #6b3b1a;
+  box-shadow:
+    inset 0 0 0 2px #d89c52,
+    inset 0 0 0 4px #fcebc5,
+    0 6px 18px rgba(28, 14, 5, 0.42);
+}
+
+.wood-panel-dark {
+  background-color: #4e2a12;
+  border: 3px solid #2c1507;
+  box-shadow:
+    inset 0 0 0 2px #874f25,
+    0 6px 18px rgba(20, 10, 4, 0.5);
+}
+
+.wood-slot {
+  background-color: #e8c688;
+  border: 2px solid #8a5026;
+  box-shadow: inset 0 2px 0 rgba(255, 245, 220, 0.55), inset 0 -2px 0 rgba(107, 59, 26, 0.25);
+}
+
+.wood-slot-active {
+  background-color: #fff3c9;
+  border: 2px solid #c93b1a;
+  box-shadow: 0 0 0 2px #ffd859, inset 0 2px 0 #ffffff;
+}
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(0.95);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-12px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-38px) scale(0.98);
+  }
+}
+
+.animate-float-up {
+  animation: floatUpFade 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Scrollbar temática para modais */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(107, 59, 26, 0.14);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: #9a5d2e;
+  border-radius: 6px;
+  border: 1px solid #6b3b1a;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #7c4720;
+}

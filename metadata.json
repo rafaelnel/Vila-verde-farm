@@ -1,0 +1,6 @@
+{
+  "name": "Fazendinha Vale Verde",
+  "description": "Simulação agrícola progressiva 2D onde você planta, cuida de animais, constrói moinho, queijaria e padaria, contrata funcionários e automatiza sua fazenda com trator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

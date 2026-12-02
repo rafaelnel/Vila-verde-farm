@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- Fundo arredondado estilo brasão de madeira/grama 32-bit -->
+  <rect x="1" y="1" width="14" height="14" fill="#1a0f0c" />
+  <rect x="2" y="2" width="12" height="12" fill="#65bc2a" />
+  <rect x="2" y="2" width="12" height="6" fill="#7dd3fc" />
+
+  <!-- Telhado terracota da Fazendinha -->
+  <rect x="5" y="3" width="6" height="1" fill="#1a0f0c" />
+  <rect x="4" y="4" width="8" height="1" fill="#e35c3b" />
+  <rect x="3" y="5" width="10" height="2" fill="#bf3b21" />
+
+  <!-- Paredes de madeira mel -->
+  <rect x="4" y="7" width="8" height="5" fill="#de9747" />
+  <rect x="5" y="7" width="1" height="5" fill="#b56e32" />
+  <rect x="10" y="7" width="1" height="5" fill="#b56e32" />
+
+  <!-- Porta e Janela -->
+  <rect x="5" y="8" width="2" height="2" fill="#38bdf8" />
+  <rect x="8" y="8" width="2" height="4" fill="#6e3b14" />
+
+  <!-- Cerca e Broto Verde na frente -->
+  <rect x="2" y="11" width="2" height="2" fill="#f5c782" />
+  <rect x="12" y="11" width="2" height="2" fill="#92f046" />
+</svg>
