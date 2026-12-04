@@ -782,7 +782,8 @@ export function drawPixelFarmer(
   nameLabel?: string,
   actionType: CharacterActionType = 'idle',
   actionLabel?: string,
-  skinColor = '#f7c6a0'
+  skinColor = '#f7c6a0',
+  isSleepy = false
 ) {
   const isPerformingAction =
     actionType !== 'idle' && actionType !== 'walk';
@@ -818,6 +819,26 @@ export function drawPixelFarmer(
     1,
     dir === 'left'
   );
+
+  // Partículas pixeladas "Zzz" subindo quando o fazendeiro está com sono
+  if (isSleepy) {
+    const zRise = (timeSec * 10) % 10;
+    const zx = Math.round(worldPxX + 10);
+    const zy = Math.round(oy + 2 - zRise);
+    ctx.save();
+    ctx.font = 'bold 8px "Pixelify Sans", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillText('z', zx + 1, zy + 1);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('z', zx, zy);
+    ctx.font = 'bold 10px "Pixelify Sans", monospace';
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillText('Z', zx + 5, zy - 4);
+    ctx.fillStyle = '#a5b4fc';
+    ctx.fillText('Z', zx + 4, zy - 5);
+    ctx.restore();
+  }
 
   // Animação de Ferramenta & Partículas 32-Bit na mão do Fazendeiro / Funcionário!
   if (isPerformingAction) {
@@ -895,6 +916,17 @@ export function drawPixelFarmer(
     );
     ctx.fillStyle = '#3b210e';
     ctx.fillText(fullText, worldPxX, badgeY + 8);
+
+    if (isSleepy) {
+      const sleepyText = 'Sonolento';
+      const sw = 54;
+      const sy = badgeY - 12;
+      px(ctx, worldPxX - sw / 2, sy, sw, 10, '#818cf8');
+      px(ctx, worldPxX - sw / 2 + 1, sy + 1, sw - 2, 8, '#312e81');
+      ctx.font = 'bold 8px "Pixelify Sans", monospace';
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText(sleepyText, worldPxX, sy + 7);
+    }
   }
 }
 

@@ -1,8 +1,10 @@
 import React from 'react';
 import {
+  ANIMAL_PENS,
   ActiveModal,
   AnimalType,
   CropId,
+  GROVE_DEFS,
   GameModalTab,
   GameState,
   GroveType,
@@ -15,7 +17,10 @@ import {
 } from '../types';
 import { MarketModal } from './modals/MarketModal';
 import { BarnModal } from './modals/BarnModal';
-import { ArtisanModal } from './modals/ArtisanModal';
+import { TractorGarageModal } from './modals/TractorGarageModal';
+import { MachineBuildingModal } from './modals/MachineBuildingModal';
+import { GroveBuildingModal } from './modals/GroveBuildingModal';
+import { AnimalPenModal } from './modals/AnimalPenModal';
 import { StaffModal } from './modals/StaffModal';
 import { OrdersModal } from './modals/OrdersModal';
 import { HouseCustomizeModal } from './modals/HouseCustomizeModal';
@@ -40,8 +45,11 @@ interface GameModalsProps {
   onUpgradeTool: (
     type: 'wateringCan' | 'sickle' | 'tractor' | 'barn' | 'lot' | 'scarecrow'
   ) => void;
+  onEquipTractor: () => void;
   onUnlockAnimalPen: (type: AnimalType) => void;
   onBuyAnimal: (type: AnimalType) => void;
+  onFeedAnimalPen: (type: AnimalType) => void;
+  onCollectAnimalPen: (type: AnimalType) => void;
   onSellProduct: (productId: ProductId, amount: number | 'all') => void;
   onSellAllBarn: () => void;
   onUnlockMachine: (type: MachineType) => void;
@@ -64,21 +72,14 @@ interface GameModalsProps {
   onUpdateCustomization: (updates: Partial<WorldConfig>) => void;
 }
 
-const MODAL_HEADERS: Record<
-  GameModalTab,
-  { title: string; subtitle: string }
-> = {
+const STATIC_HEADERS: Partial<Record<GameModalTab, { title: string; subtitle: string }>> = {
   market: {
     title: 'Loja Agrícola, Sementes & Expansões',
-    subtitle: 'Adquira sementes da estação, ferramentas, currais, pomar, apiário e expanda o Silo',
+    subtitle: 'Compre sementes da estação, insumos, ferramentas manuais e expanda lotes/silo',
   },
   barn: {
     title: 'Complexo Celeiro & Torre do Silo',
     subtitle: 'Inspecione o interior físico dos estoques e negocie produtos com bônus de estrelas',
-  },
-  artisan: {
-    title: 'Usinas & Produção Artesanal',
-    subtitle: 'Transforme Trigo, Milho, Leite, Ovos, Mel e Morangos em produtos nobres',
   },
   staff: {
     title: 'Equipe, Regras Inteligentes & Especialização',
@@ -110,6 +111,87 @@ const MODAL_HEADERS: Record<
   },
 };
 
+function getModalHeader(activeModal: GameModalTab, state: GameState): { title: string; subtitle: string } {
+  if (activeModal === 'tractor') {
+    return state.tractorLevel === 0
+      ? {
+          title: 'Garagem do Trator · Comprar',
+          subtitle: 'Adquira o Trator Agrícola para mecanizar plantio, colheita e irrigação',
+        }
+      : {
+          title: `Garagem do Trator (Nv.${state.tractorLevel}/3)`,
+          subtitle: 'Gerencie, equipe ou evolua seu Trator Agrícola',
+        };
+  }
+
+  if (
+    activeModal === 'machine_windmill' ||
+    activeModal === 'machine_dairy' ||
+    activeModal === 'machine_bakery'
+  ) {
+    const mType: MachineType =
+      activeModal === 'machine_windmill'
+        ? 'windmill'
+        : activeModal === 'machine_dairy'
+        ? 'dairy'
+        : 'bakery';
+    const mac = state.machines[mType];
+    return mac.unlocked
+      ? {
+          title: mac.name,
+          subtitle: 'Acompanhe o andamento e produza receitas exclusivas deste local',
+        }
+      : {
+          title: `Construir ${mac.name}`,
+          subtitle: `Terreno disponível na Avenida Artesanal · Nível ${mac.unlockLevel}`,
+        };
+  }
+
+  if (activeModal === 'grove_orchard' || activeModal === 'grove_apiary') {
+    const gType: GroveType = activeModal === 'grove_orchard' ? 'orchard' : 'apiary';
+    const gDef = GROVE_DEFS[gType];
+    const grove = state.groves?.[gType];
+    return grove?.unlocked
+      ? {
+          title: `${gDef.name} (Nv.${grove.level}/${gDef.maxLevel})`,
+          subtitle: gDef.passiveBonusText,
+        }
+      : {
+          title: `Construir ${gDef.name}`,
+          subtitle: `Terreno no Bosque Oeste · Nível ${gDef.unlockLevel}`,
+        };
+  }
+
+  if (
+    activeModal === 'animal_chicken' ||
+    activeModal === 'animal_cow' ||
+    activeModal === 'animal_sheep' ||
+    activeModal === 'animal_pig'
+  ) {
+    const aType: AnimalType =
+      activeModal === 'animal_chicken'
+        ? 'chicken'
+        : activeModal === 'animal_cow'
+        ? 'cow'
+        : activeModal === 'animal_sheep'
+        ? 'sheep'
+        : 'pig';
+    const def = ANIMAL_PENS[aType];
+    const pen = state.animalPens[aType];
+    return pen.unlocked
+      ? {
+          title: `${def.buildingName} (${pen.count}/${def.maxCapacity})`,
+          subtitle: `Alimente os animais, compre novos ou recolha ${def.productName}`,
+        }
+      : {
+          title: `Construir ${def.buildingName}`,
+          subtitle: `Terreno de pasto para ${def.name}s · Nível ${def.unlockLevel}`,
+        };
+  }
+
+  return STATIC_HEADERS[activeModal] || { title: 'Fazendinha Vale Verde', subtitle: '' };
+}
+
 export const GameModals: React.FC<GameModalsProps> = ({
   activeModal,
   onClose,
@@ -122,8 +204,11 @@ export const GameModals: React.FC<GameModalsProps> = ({
   onBuyFertilizer,
   onBuyFeed,
   onUpgradeTool,
+  onEquipTractor,
   onUnlockAnimalPen,
   onBuyAnimal,
+  onFeedAnimalPen,
+  onCollectAnimalPen,
   onSellProduct,
   onSellAllBarn,
   onUnlockMachine,
@@ -155,7 +240,14 @@ export const GameModals: React.FC<GameModalsProps> = ({
     return null;
   }
 
-  const header = MODAL_HEADERS[activeModal];
+  const header = getModalHeader(activeModal, state);
+  const isCompactModal =
+    activeModal === 'house' ||
+    activeModal === 'sleep' ||
+    activeModal === 'tractor' ||
+    activeModal.startsWith('grove_') ||
+    activeModal.startsWith('animal_') ||
+    activeModal.startsWith('machine_');
 
   return (
     <div
@@ -166,8 +258,8 @@ export const GameModals: React.FC<GameModalsProps> = ({
         className={`w-full ${
           activeModal === 'house'
             ? 'max-w-md'
-            : activeModal === 'sleep'
-            ? 'max-w-xl'
+            : isCompactModal
+            ? 'max-w-2xl'
             : 'max-w-4xl'
         } max-h-[88vh] rounded-2xl bg-[#FAF6EE] border-4 border-[#3B2818] shadow-2xl flex flex-col overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
@@ -200,10 +292,6 @@ export const GameModals: React.FC<GameModalsProps> = ({
               onBuyFertilizer={onBuyFertilizer}
               onBuyFeed={onBuyFeed}
               onUpgradeTool={onUpgradeTool}
-              onUnlockAnimalPen={onUnlockAnimalPen}
-              onBuyAnimal={onBuyAnimal}
-              onUnlockOrUpgradeGrove={onUnlockOrUpgradeGrove}
-              onCollectGrove={onCollectGrove}
             />
           )}
 
@@ -217,12 +305,63 @@ export const GameModals: React.FC<GameModalsProps> = ({
             />
           )}
 
-          {activeModal === 'artisan' && (
-            <ArtisanModal
+          {activeModal === 'tractor' && (
+            <TractorGarageModal
               state={state}
+              onBuyOrUpgradeTractor={() => onUpgradeTool('tractor')}
+              onEquipTractor={() => {
+                onEquipTractor();
+                onClose();
+              }}
+            />
+          )}
+
+          {(activeModal === 'machine_windmill' ||
+            activeModal === 'machine_dairy' ||
+            activeModal === 'machine_bakery') && (
+            <MachineBuildingModal
+              state={state}
+              machineType={
+                activeModal === 'machine_windmill'
+                  ? 'windmill'
+                  : activeModal === 'machine_dairy'
+                  ? 'dairy'
+                  : 'bakery'
+              }
               onUnlockMachine={onUnlockMachine}
               onStartRecipe={onStartRecipe}
               onCollectMachine={onCollectMachine}
+            />
+          )}
+
+          {(activeModal === 'grove_orchard' || activeModal === 'grove_apiary') && (
+            <GroveBuildingModal
+              state={state}
+              groveType={activeModal === 'grove_orchard' ? 'orchard' : 'apiary'}
+              onUnlockOrUpgradeGrove={onUnlockOrUpgradeGrove}
+              onCollectGrove={onCollectGrove}
+            />
+          )}
+
+          {(activeModal === 'animal_chicken' ||
+            activeModal === 'animal_cow' ||
+            activeModal === 'animal_sheep' ||
+            activeModal === 'animal_pig') && (
+            <AnimalPenModal
+              state={state}
+              animalType={
+                activeModal === 'animal_chicken'
+                  ? 'chicken'
+                  : activeModal === 'animal_cow'
+                  ? 'cow'
+                  : activeModal === 'animal_sheep'
+                  ? 'sheep'
+                  : 'pig'
+              }
+              onUnlockAnimalPen={onUnlockAnimalPen}
+              onBuyAnimal={onBuyAnimal}
+              onFeedAnimalPen={onFeedAnimalPen}
+              onCollectAnimalPen={onCollectAnimalPen}
             />
           )}
 
@@ -255,11 +394,15 @@ export const GameModals: React.FC<GameModalsProps> = ({
                 <span className="font-bold text-[#3B2818]">{state.world.farmName}</span>
                 <span className="font-mono-num font-semibold text-[#5C4738]">
                   Acordado há {Math.floor(state.hoursAwake || 0)}h
-                  {(state.hoursAwake || 0) > 24 && (
+                  {(state.hoursAwake || 0) > 24 ? (
                     <span className="ml-1.5 text-[#B91C1C] font-bold">
-                      (Lento: {Math.round(getPlayerFatigueSpeedMultiplier(state.hoursAwake) * 100)}%)
+                      (Sonolento · {Math.round(getPlayerFatigueSpeedMultiplier(state.hoursAwake) * 100)}%)
                     </span>
-                  )}
+                  ) : (state.hoursAwake || 0) >= 18 ? (
+                    <span className="ml-1.5 text-[#4338CA] font-bold">
+                      (Sonolento)
+                    </span>
+                  ) : null}
                 </span>
               </div>
 

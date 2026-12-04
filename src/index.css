@@ -38,34 +38,36 @@
   image-rendering: crisp-edges;
 }
 
-/* Estilo rústico de moldura de madeira 16-bits (Stardew-inspired) */
-.wood-panel {
-  background-color: #f6dfad;
-  border: 3px solid #6b3b1a;
-  box-shadow:
-    inset 0 0 0 2px #d89c52,
-    inset 0 0 0 4px #fcebc5,
-    0 6px 18px rgba(28, 14, 5, 0.42);
-}
+@layer components {
+  /* Estilo rústico de moldura de madeira 16-bits (Stardew-inspired) */
+  .wood-panel {
+    background-color: #f6dfad;
+    border: 3px solid #6b3b1a;
+    box-shadow:
+      inset 0 0 0 2px #d89c52,
+      inset 0 0 0 4px #fcebc5,
+      0 6px 18px rgba(28, 14, 5, 0.42);
+  }
 
-.wood-panel-dark {
-  background-color: #4e2a12;
-  border: 3px solid #2c1507;
-  box-shadow:
-    inset 0 0 0 2px #874f25,
-    0 6px 18px rgba(20, 10, 4, 0.5);
-}
+  .wood-panel-dark {
+    background-color: rgba(46, 28, 14, 0.95);
+    border: 2px solid #8a5026;
+    box-shadow:
+      inset 0 0 0 1px rgba(254, 243, 199, 0.12),
+      0 8px 20px rgba(16, 8, 3, 0.55);
+  }
 
-.wood-slot {
-  background-color: #e8c688;
-  border: 2px solid #8a5026;
-  box-shadow: inset 0 2px 0 rgba(255, 245, 220, 0.55), inset 0 -2px 0 rgba(107, 59, 26, 0.25);
-}
+  .wood-slot {
+    background-color: #e8c688;
+    border: 2px solid #8a5026;
+    box-shadow: inset 0 2px 0 rgba(255, 245, 220, 0.55), inset 0 -2px 0 rgba(107, 59, 26, 0.25);
+  }
 
-.wood-slot-active {
-  background-color: #fff3c9;
-  border: 2px solid #c93b1a;
-  box-shadow: 0 0 0 2px #ffd859, inset 0 2px 0 #ffffff;
+  .wood-slot-active {
+    background-color: #fff3c9;
+    border: 2px solid #c93b1a;
+    box-shadow: 0 0 0 2px #ffd859, inset 0 2px 0 #ffffff;
+  }
 }
 
 @keyframes floatUpFade {

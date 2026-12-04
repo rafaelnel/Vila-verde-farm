@@ -1,25 +1,19 @@
 import React, { useState } from 'react';
 import {
-  ANIMAL_PENS,
-  AnimalType,
   CROPS,
   CropId,
-  GROVE_DEFS,
   GameState,
-  GroveType,
   LOT_PRICES,
   MAX_BARN_LEVEL,
-  PRODUCTS,
   SCARECROW_PRICE,
   SICKLE_PRICES,
   STORAGE_LEVELS,
-  TRACTOR_PRICES,
   WATERING_CAN_PRICES,
   getSiloOccupancy,
   getStorageLevelDef,
 } from '../../types';
 import { getCalendarInfo } from '../../initialState';
-import { AnimalSprite, CropSprite, ProductIcon, TractorSprite } from '../Sprites';
+import { CropSprite } from '../Sprites';
 import { Check, Lock, ShieldCheck, Wheat } from 'lucide-react';
 
 interface MarketModalProps {
@@ -28,10 +22,6 @@ interface MarketModalProps {
   onBuyFertilizer: (amount: number) => void;
   onBuyFeed: (amount: number) => void;
   onUpgradeTool: (type: 'wateringCan' | 'sickle' | 'tractor' | 'barn' | 'lot' | 'scarecrow') => void;
-  onUnlockAnimalPen: (type: AnimalType) => void;
-  onBuyAnimal: (type: AnimalType) => void;
-  onUnlockOrUpgradeGrove: (groveType: GroveType) => void;
-  onCollectGrove: (groveType: GroveType) => void;
 }
 
 export const MarketModal: React.FC<MarketModalProps> = ({
@@ -40,14 +30,8 @@ export const MarketModal: React.FC<MarketModalProps> = ({
   onBuyFertilizer,
   onBuyFeed,
   onUpgradeTool,
-  onUnlockAnimalPen,
-  onBuyAnimal,
-  onUnlockOrUpgradeGrove,
-  onCollectGrove,
 }) => {
-  const [marketCategory, setMarketCategory] = useState<
-    'seeds' | 'tools' | 'animals' | 'expansion'
-  >('seeds');
+  const [marketCategory, setMarketCategory] = useState<'seeds' | 'tools' | 'expansion'>('seeds');
 
   const storageDef = getStorageLevelDef(state.barnLevel);
   const nextStorageDef =
@@ -81,17 +65,7 @@ export const MarketModal: React.FC<MarketModalProps> = ({
               : 'text-[#5C4738] hover:text-[#2C2219]'
           }`}
         >
-          Ferramentas & Trator
-        </button>
-        <button
-          onClick={() => setMarketCategory('animals')}
-          className={`px-4 py-2 text-xs md:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            marketCategory === 'animals'
-              ? 'bg-[#3B2818] text-[#FAF6EE] shadow-xs'
-              : 'text-[#5C4738] hover:text-[#2C2219]'
-          }`}
-        >
-          Animais & Currais
+          Ferramentas & Proteção
         </button>
         <button
           onClick={() => setMarketCategory('expansion')}
@@ -101,7 +75,7 @@ export const MarketModal: React.FC<MarketModalProps> = ({
               : 'text-[#5C4738] hover:text-[#2C2219]'
           }`}
         >
-          Expansão & Silo
+          Lotes & Silo
         </button>
       </div>
 
@@ -318,9 +292,9 @@ export const MarketModal: React.FC<MarketModalProps> = ({
         </div>
       )}
 
-      {/* Sub-aba: Ferramentas & Trator */}
+      {/* Sub-aba: Ferramentas & Proteção */}
       {marketCategory === 'tools' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Regador */}
           <div className="p-5 rounded-xl bg-white border border-[#E2D6C3] flex flex-col justify-between">
             <div>
@@ -397,50 +371,6 @@ export const MarketModal: React.FC<MarketModalProps> = ({
             </div>
           </div>
 
-          {/* Trator Agrícola */}
-          <div className="p-5 rounded-xl bg-white border border-[#E2D6C3] flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono-num text-[#DC2626] font-semibold">
-                  Nível do Trator: {state.tractorLevel}/3
-                </span>
-                <TractorSprite className="w-9 h-9" />
-              </div>
-              <h3 className="text-base font-bold text-[#2C2219] mt-1">
-                {state.tractorLevel === 0 && 'Comprar Trator Agrícola 1x3'}
-                {state.tractorLevel === 1 && 'Super Trator Cabin 3x3'}
-                {state.tractorLevel === 2 && 'Trator Turbo GPS (Lote Inteiro)'}
-                {state.tractorLevel >= 3 && 'Frota Turbo GPS (Máximo)'}
-              </h3>
-              <p className="text-xs text-[#6E5644] mt-1.5">
-                {state.tractorLevel === 0 &&
-                  'Colhe, replanta a semente selecionada e já deixa regado em fileiras de 3 canteiros de uma só vez!'}
-                {state.tractorLevel === 1 &&
-                  'Opera em área 3x3 (9 canteiros simultâneos): colhe, planta e irriga num único clique.'}
-                {state.tractorLevel === 2 &&
-                  'Passa o trator em todos os canteiros desbloqueados da fazenda com 1 clique!'}
-                {state.tractorLevel >= 3 &&
-                  'Seu trator opera com capacidade total em toda a fazenda.'}
-              </p>
-            </div>
-            <div className="mt-5 pt-3 border-t border-[#F0E7D8]">
-              {state.tractorLevel < 3 ? (
-                <button
-                  onClick={() => onUpgradeTool('tractor')}
-                  disabled={state.coins < TRACTOR_PRICES[state.tractorLevel]}
-                  className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold bg-[#DC2626] text-white hover:bg-[#B91C1C] disabled:opacity-40 cursor-pointer"
-                >
-                  {state.tractorLevel === 0 ? 'Comprar Trator' : 'Evoluir Trator'} ($
-                  {TRACTOR_PRICES[state.tractorLevel]})
-                </button>
-              ) : (
-                <span className="block text-center text-xs font-semibold text-[#15803D]">
-                  Trator no Nível Máximo
-                </span>
-              )}
-            </div>
-          </div>
-
           {/* Espantalho Guardião */}
           {(() => {
             const hasScarecrow = Boolean(
@@ -449,7 +379,7 @@ export const MarketModal: React.FC<MarketModalProps> = ({
             const activeCrowsCount = state.dynamicEvents?.crows?.length || 0;
             return (
               <div
-                className={`md:col-span-3 p-5 rounded-xl border-2 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
+                className={`md:col-span-2 p-5 rounded-xl border-2 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
                   hasScarecrow
                     ? 'bg-[#ECFDF5] border-[#16A34A]'
                     : 'bg-[#FEF3C7] border-[#D97706]'
@@ -517,77 +447,7 @@ export const MarketModal: React.FC<MarketModalProps> = ({
         </div>
       )}
 
-      {/* Sub-aba: Animais & Currais */}
-      {marketCategory === 'animals' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {(Object.keys(ANIMAL_PENS) as AnimalType[]).map((animalId) => {
-            const def = ANIMAL_PENS[animalId];
-            const pen = state.animalPens[animalId];
-            const isLockedLevel = state.level < def.unlockLevel;
-
-            return (
-              <div
-                key={def.id}
-                className="p-4 rounded-xl bg-white border border-[#E2D6C3] flex flex-col justify-between"
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="w-14 h-14 rounded-xl bg-[#F5EFE4] flex items-center justify-center shrink-0">
-                    <AnimalSprite type={def.id} className="w-12 h-12" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-bold text-base text-[#2C2219]">
-                        {def.buildingName} ({def.name})
-                      </h3>
-                      <span className="text-xs font-mono-num font-semibold text-[#5C4738]">
-                        {pen.unlocked
-                          ? `${pen.count}/${def.maxCapacity} animais`
-                          : 'Não construído'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#6E5644] mt-1">{def.description}</p>
-                    <div className="flex items-center gap-2 mt-2 text-xs text-[#5C4738] font-mono-num">
-                      <span>Produto: {def.productName}</span>
-                      <span>·</span>
-                      <span>Ciclo: {def.cycleHours}h do relógio</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-[#F0E7D8] flex items-center justify-between">
-                  {isLockedLevel ? (
-                    <span className="text-xs font-semibold text-[#9A3412]">
-                      Requer Nível {def.unlockLevel} da Fazenda
-                    </span>
-                  ) : !pen.unlocked ? (
-                    <button
-                      onClick={() => onUnlockAnimalPen(def.id)}
-                      disabled={state.coins < def.buildPrice}
-                      className="w-full py-2 px-4 rounded-lg text-xs font-semibold bg-[#3B2818] text-white hover:bg-[#2A1B0E] disabled:opacity-40 cursor-pointer"
-                    >
-                      Construir {def.buildingName} (${def.buildPrice})
-                    </button>
-                  ) : pen.count < def.maxCapacity ? (
-                    <button
-                      onClick={() => onBuyAnimal(def.id)}
-                      disabled={state.coins < def.animalPrice}
-                      className="w-full py-2 px-4 rounded-lg text-xs font-semibold bg-[#2E7D32] text-white hover:bg-[#1B5E20] disabled:opacity-40 cursor-pointer"
-                    >
-                      Comprar +1 {def.name} (${def.animalPrice})
-                    </button>
-                  ) : (
-                    <span className="text-xs font-semibold text-[#15803D]">
-                      Capacidade Máxima Atingida ({def.maxCapacity}/{def.maxCapacity})
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Sub-aba: Expansão & Silo */}
+      {/* Sub-aba: Lotes & Silo */}
       {marketCategory === 'expansion' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -658,105 +518,6 @@ export const MarketModal: React.FC<MarketModalProps> = ({
                   </span>
                 )}
               </div>
-            </div>
-          </div>
-
-          {/* NOVAS CONSTRUÇÕES NO MAPA: POMAR DE MACIEIRAS & APIÁRIO REAL */}
-          <div className="p-4 rounded-xl bg-[#FAF5EC] border-2 border-[#D4B074] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-display font-bold text-sm text-[#4e2a12]">
-                Novas Construções Especiais no Mapa (Bosque Oeste: Pomar & Apiário)
-              </h4>
-              <span className="text-[11px] font-semibold text-[#15803D]">
-                Produzem continuamente sem precisar replantar + Bônus Passivo na Lavoura!
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {(['orchard', 'apiary'] as GroveType[]).map((gType) => {
-                const gDef = GROVE_DEFS[gType];
-                const grove = state.groves?.[gType] || {
-                  id: gType,
-                  unlocked: false,
-                  level: 1,
-                  progress: 0,
-                  readyProducts: 0,
-                };
-                const isLockedLvl = state.level < gDef.unlockLevel;
-                const nextCost = !grove.unlocked
-                  ? gDef.buildPrice
-                  : grove.level < gDef.maxLevel
-                  ? gDef.upgradePrices[grove.level]
-                  : 0;
-
-                return (
-                  <div
-                    key={gType}
-                    className="p-4 rounded-xl bg-white border border-[#E2D6C3] flex flex-col justify-between gap-3"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="w-12 h-12 rounded-xl bg-[#F5EFE4] flex items-center justify-center shrink-0">
-                        <ProductIcon productId={gDef.productId} className="w-9 h-9" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <h5 className="font-bold text-sm text-[#2C2219]">{gDef.name}</h5>
-                          <span className="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] font-mono-num font-bold text-[10px]">
-                            {grove.unlocked ? `Nv.${grove.level}/${gDef.maxLevel}` : 'Bloqueado'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#6E5644] mt-1">{gDef.description}</p>
-                        <div className="text-[11px] font-semibold text-[#15803D] mt-1">
-                          ★ {gDef.passiveBonusText}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0E7D8]">
-                      {isLockedLvl ? (
-                        <span className="text-xs font-semibold text-[#9A3412]">
-                          Requer Nível {gDef.unlockLevel} da Fazenda
-                        </span>
-                      ) : !grove.unlocked ? (
-                        <button
-                          onClick={() => onUnlockOrUpgradeGrove(gType)}
-                          disabled={state.coins < gDef.buildPrice}
-                          className="w-full py-2 px-3 rounded-lg text-xs font-bold bg-[#2E7D32] text-white hover:bg-[#1B5E20] disabled:opacity-40 cursor-pointer"
-                        >
-                          Construir no Mapa (${gDef.buildPrice})
-                        </button>
-                      ) : (
-                        <>
-                          {grove.readyProducts > 0 ? (
-                            <button
-                              onClick={() => onCollectGrove(gType)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#D97706] text-white hover:bg-[#B45309] cursor-pointer"
-                            >
-                              Colher {grove.readyProducts}x {PRODUCTS[gDef.productId].name}
-                            </button>
-                          ) : (
-                            <span className="text-xs font-mono-num text-[#5C4738]">
-                              Produzindo: {Math.floor(grove.progress)}%
-                            </span>
-                          )}
-                          {grove.level < gDef.maxLevel ? (
-                            <button
-                              onClick={() => onUnlockOrUpgradeGrove(gType)}
-                              disabled={state.coins < nextCost}
-                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#3B2818] text-white hover:bg-[#2A1B0E] disabled:opacity-40 cursor-pointer"
-                            >
-                              Evoluir Nv.{grove.level + 1} (${nextCost})
-                            </button>
-                          ) : (
-                            <span className="text-xs font-bold text-[#15803D]">
-                              Nível Máximo
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
 

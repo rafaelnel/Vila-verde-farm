@@ -118,6 +118,178 @@ interface StaffAgent {
   label: string;
 }
 
+function isPointBlocked(
+  x: number,
+  y: number,
+  w: GeneratedWorld,
+  st: GameState
+): boolean {
+  if (x < 0.8 || x > WORLD_COLS - 0.8 || y < 1.2 || y > WORLD_ROWS - 0.8) {
+    return true;
+  }
+
+  const ty = Math.floor(y);
+  const txLeft = Math.floor(x - 0.16);
+  const txRight = Math.floor(x + 0.16);
+  if (
+    w.tiles[ty]?.[txLeft] === 'water' ||
+    w.tiles[ty]?.[txRight] === 'water'
+  ) {
+    return true;
+  }
+
+  // Colisão sólida com todas as construções da fazenda
+  for (let i = 0; i < w.buildings.length; i++) {
+    const b = w.buildings[i];
+    if (
+      x > b.tx - 0.12 &&
+      x < b.tx + b.w + 0.12 &&
+      y > b.ty + 0.12 &&
+      y < b.ty + b.h + 0.05
+    ) {
+      return true;
+    }
+  }
+
+  // Colisão com a carroça do Mercador Viajante quando presente
+  if (st.dynamicEvents?.merchant?.active) {
+    if (
+      x > MERCHANT_SPAWN_TX - 0.12 &&
+      x < MERCHANT_SPAWN_TX + MERCHANT_W + 0.12 &&
+      y > MERCHANT_SPAWN_TY + 0.12 &&
+      y < MERCHANT_SPAWN_TY + MERCHANT_H + 0.05
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function isLineClear(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  w: GeneratedWorld,
+  st: GameState
+): boolean {
+  const dist = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(1, Math.ceil(dist / 0.2));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    if (isPointBlocked(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, w, st)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findWalkPath(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  w: GeneratedWorld,
+  st: GameState
+): { x: number; y: number }[] {
+  if (isLineClear(fromX, fromY, toX, toY, w, st)) {
+    return [{ x: toX, y: toY }];
+  }
+
+  const startTx = Math.max(0, Math.min(WORLD_COLS - 1, Math.floor(fromX)));
+  const startTy = Math.max(0, Math.min(WORLD_ROWS - 1, Math.floor(fromY)));
+  const goalTx = Math.max(0, Math.min(WORLD_COLS - 1, Math.floor(toX)));
+  const goalTy = Math.max(0, Math.min(WORLD_ROWS - 1, Math.floor(toY)));
+
+  const total = WORLD_COLS * WORLD_ROWS;
+  const visited = new Uint8Array(total);
+  const parent = new Int32Array(total).fill(-1);
+  const queue = new Int32Array(total);
+
+  const startIdx = startTy * WORLD_COLS + startTx;
+  const goalIdx = goalTy * WORLD_COLS + goalTx;
+  let head = 0;
+  let tail = 0;
+  queue[tail++] = startIdx;
+  visited[startIdx] = 1;
+
+  const isTileOpen = (tx: number, ty: number) => {
+    if (tx < 1 || tx >= WORLD_COLS - 1 || ty < 1 || ty >= WORLD_ROWS - 1) return false;
+    if (w.tiles[ty]?.[tx] === 'water') return false;
+    return !isPointBlocked(tx + 0.5, ty + 0.5, w, st);
+  };
+
+  let found = false;
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (head < tail) {
+    const cur = queue[head++];
+    if (cur === goalIdx) {
+      found = true;
+      break;
+    }
+    const cx = cur % WORLD_COLS;
+    const cy = Math.floor(cur / WORLD_COLS);
+    for (let d = 0; d < dirs.length; d++) {
+      const nx = cx + dirs[d][0];
+      const ny = cy + dirs[d][1];
+      if (nx < 0 || nx >= WORLD_COLS || ny < 0 || ny >= WORLD_ROWS) continue;
+      const nIdx = ny * WORLD_COLS + nx;
+      if (visited[nIdx]) continue;
+      if (nIdx !== goalIdx && !isTileOpen(nx, ny)) continue;
+      visited[nIdx] = 1;
+      parent[nIdx] = cur;
+      queue[tail++] = nIdx;
+    }
+  }
+
+  if (!found) {
+    return [{ x: toX, y: toY }];
+  }
+
+  const rawPoints: { x: number; y: number }[] = [];
+  let cur = goalIdx;
+  while (cur !== -1 && cur !== startIdx) {
+    const cx = cur % WORLD_COLS;
+    const cy = Math.floor(cur / WORLD_COLS);
+    rawPoints.push({ x: cx + 0.5, y: cy + 0.5 });
+    cur = parent[cur];
+  }
+  rawPoints.reverse();
+  if (rawPoints.length > 0) {
+    rawPoints[rawPoints.length - 1] = { x: toX, y: toY };
+  } else {
+    rawPoints.push({ x: toX, y: toY });
+  }
+
+  // Suavizar pontos em linha reta livre de obstáculos
+  const smoothed: { x: number; y: number }[] = [];
+  let anchorX = fromX;
+  let anchorY = fromY;
+  let idx = 0;
+  while (idx < rawPoints.length) {
+    let furthest = idx;
+    for (let j = rawPoints.length - 1; j > idx; j--) {
+      if (isLineClear(anchorX, anchorY, rawPoints[j].x, rawPoints[j].y, w, st)) {
+        furthest = j;
+        break;
+      }
+    }
+    smoothed.push(rawPoints[furthest]);
+    anchorX = rawPoints[furthest].x;
+    anchorY = rawPoints[furthest].y;
+    idx = furthest + 1;
+  }
+
+  return smoothed;
+}
+
 export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   world,
   state,
@@ -253,6 +425,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     y: world.spawnY,
     targetX: null as number | null,
     targetY: null as number | null,
+    waypoints: [] as { x: number; y: number }[],
     dir: 'down' as 'down' | 'up' | 'left' | 'right',
     isMoving: false,
   });
@@ -335,6 +508,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     playerRef.current.y = world.spawnY;
     playerRef.current.targetX = null;
     playerRef.current.targetY = null;
+    playerRef.current.waypoints = [];
     sleepCutsceneRef.current.active = false;
     sleepCutsceneRef.current.doorOpen = 0;
     sleepCutsceneRef.current.windowsLit = false;
@@ -383,6 +557,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     setHoverInfo(null);
     playerRef.current.targetX = null;
     playerRef.current.targetY = null;
+    playerRef.current.waypoints = [];
 
     sleepCutsceneRef.current = {
       active: true,
@@ -433,6 +608,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         keysRef.current.add(k);
         playerRef.current.targetX = null;
         playerRef.current.targetY = null;
+        playerRef.current.waypoints = [];
       }
       if (k === ' ' || k === 'e') {
         const p = playerRef.current;
@@ -658,12 +834,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         const siloOcc = getSiloOccupancy(st);
         subtitle = `Celeiro Nv.${st.barnLevel}/5 (${totalInvRef.current}/${stDef.barnCapacity} produtos) · Silo (${siloOcc.total}/${stDef.siloCapacity} insumos) · Ver estoque interno`;
       }
-      if (bld.id === 'market_stall') subtitle = 'Comprar Sementes, Pomar, Apiário e Expansões';
+      if (bld.id === 'market_stall') subtitle = 'Comprar Sementes, Insumos, Ferramentas e Lotes/Silo';
       if (bld.id === 'tractor_garage')
         subtitle =
           st.tractorLevel > 0
-            ? `Trator Nv.${st.tractorLevel} pronto! Clique para melhorias`
-            : 'Comprar Trator Agrícola ($650)';
+            ? `Trator Nv.${st.tractorLevel}/3 pronto! Clique para abrir a Garagem`
+            : 'Clique para comprar o Trator Agrícola ($650)';
       if (bld.id === 'well') subtitle = 'Poço de Água — Clique para regar a lavoura próxima';
       if (bld.id === 'farmhouse')
         subtitle = `${st.world.farmName} · Clique para Ir Dormir ou Mexer na Casa`;
@@ -682,32 +858,30 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       if (bld.machineType) {
         const mac = st.machines[bld.machineType];
         subtitle = !mac.unlocked
-          ? `Construir por $${mac.buildPrice} (Nível ${mac.unlockLevel})`
+          ? `Clique para construir ${mac.name} por $${mac.buildPrice} (Nível ${mac.unlockLevel})`
           : mac.readyOutputId
-          ? `Pronto! Clique para recolher ${mac.readyCount}x ${PRODUCTS[mac.readyOutputId].name}`
+          ? `Pronto: ${mac.readyCount}x ${PRODUCTS[mac.readyOutputId].name}! Clique para recolher`
           : mac.activeRecipeId
-          ? `Em produção (${Math.floor(mac.progress)}%)`
-          : 'Clique para iniciar receita artesanal';
+          ? `Em produção (${Math.floor(mac.progress)}%) · Clique para ver`
+          : `Clique para gerenciar ${mac.name}`;
       }
       if (bld.groveType) {
         const grove = st.groves?.[bld.groveType];
         const gDef = GROVE_DEFS[bld.groveType];
         subtitle = !grove?.unlocked
-          ? `Construir ${gDef.name} por $${gDef.buildPrice} (Nível ${gDef.unlockLevel}) · ${gDef.passiveBonusText}`
+          ? `Clique para construir ${gDef.name} ($${gDef.buildPrice} · Nível ${gDef.unlockLevel})`
           : grove.readyProducts > 0
-          ? `Pronto! Clique para colher ${grove.readyProducts}x ${PRODUCTS[gDef.productId].name} (Nv.${grove.level}/3)`
-          : `Nv.${grove.level}/3 · Produzindo ${PRODUCTS[gDef.productId].name} (${Math.floor(grove.progress)}%) · ${gDef.passiveBonusText}`;
+          ? `Pronto: ${grove.readyProducts}x ${PRODUCTS[gDef.productId].name} (Nv.${grove.level}/3) · Clique para abrir`
+          : `Nv.${grove.level}/3 · Produzindo ${PRODUCTS[gDef.productId].name} (${Math.floor(grove.progress)}%) · Clique para abrir`;
       }
       if (bld.animalType) {
         const pen = st.animalPens[bld.animalType];
         const def = ANIMAL_PENS[bld.animalType];
         subtitle = !pen.unlocked
-          ? `Construir ${def.buildingName} ($${def.buildPrice})`
+          ? `Clique para construir ${def.buildingName} ($${def.buildPrice})`
           : pen.readyProducts > 0
-          ? `Recolher ${pen.readyProducts}x ${def.productName}!`
-          : pen.feedCount > 0
-          ? `${pen.count}/${def.maxCapacity} animais · Produzindo (${Math.floor(pen.progress)}%)`
-          : `Animais com fome! Clique para colocar Ração`;
+          ? `Pronto: ${pen.readyProducts}x ${def.productName}! Clique para abrir`
+          : `${pen.count}/${def.maxCapacity} animais · Produção (${Math.floor(pen.progress)}%) · Clique para abrir`;
       }
 
       return {
@@ -734,6 +908,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     clickedTileRef.current = { tx, ty };
     hoverTileRef.current = { tx, ty };
 
+    const setWalkTarget = (destX: number, destY: number) => {
+      const p = playerRef.current;
+      const path = findWalkPath(p.x, p.y, destX, destY, worldRef.current, stateRef.current);
+      if (path.length > 0) {
+        p.targetX = path[0].x;
+        p.targetY = path[0].y;
+        p.waypoints = path.slice(1);
+      } else {
+        p.targetX = destX;
+        p.targetY = destY;
+        p.waypoints = [];
+      }
+    };
+
     // PRIORIDADE 0.1: Verificar PRIMEIRO se o clique atingiu a hitbox generosa de um Corvo ativo!
     const activeCrows = stateRef.current.dynamicEvents?.crows || [];
     const hitCrow = activeCrows.find(
@@ -750,8 +938,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         startedAt: performance.now() / 1000,
         duration: 1.05,
       });
-      playerRef.current.targetX = hitCrow.tx + 0.5;
-      playerRef.current.targetY = hitCrow.ty + 0.85;
+      setWalkTarget(hitCrow.tx + 0.5, hitCrow.ty + 0.85);
       onScareCrow(hitCrow.id, e.clientX, e.clientY);
       return;
     }
@@ -767,8 +954,10 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       worldTileY <= MERCHANT_SPAWN_TY + MERCHANT_H + 0.35
     ) {
       isPointerDownRef.current = false;
-      playerRef.current.targetX = MERCHANT_SPAWN_TX + MERCHANT_W / 2;
-      playerRef.current.targetY = Math.min(WORLD_ROWS - 2, MERCHANT_SPAWN_TY + MERCHANT_H + 0.4);
+      setWalkTarget(
+        MERCHANT_SPAWN_TX + MERCHANT_W / 2,
+        Math.min(WORLD_ROWS - 2, MERCHANT_SPAWN_TY + MERCHANT_H + 0.4)
+      );
       onMerchantClick(e.clientX, e.clientY);
       return;
     }
@@ -779,8 +968,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     );
     if (scarecrowProp) {
       isPointerDownRef.current = false;
-      playerRef.current.targetX = scarecrowProp.tx + 0.5;
-      playerRef.current.targetY = scarecrowProp.ty + 0.85;
+      setWalkTarget(scarecrowProp.tx + 0.5, scarecrowProp.ty + 0.85);
       onBuyScarecrow();
       return;
     }
@@ -794,8 +982,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         return;
       }
       lastDragPlotRef.current = plotCoord.plotId;
-      playerRef.current.targetX = tx + 0.5;
-      playerRef.current.targetY = ty + 0.8;
+      setWalkTarget(tx + 0.5, ty + 0.8);
       onPlotAction(plotCoord.plotId, e.clientX, e.clientY);
       return;
     }
@@ -803,16 +990,21 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     // 2. Checar se clicou em algum prédio/estrutura interativa
     const bld = findBuildingAt(tx, ty);
     if (bld) {
-      playerRef.current.targetX = bld.tx + bld.w / 2;
-      playerRef.current.targetY = Math.min(WORLD_ROWS - 2, bld.ty + bld.h + 0.4);
+      const destX = bld.tx + bld.w / 2;
+      const destY =
+        bld.id === 'fishing_pier'
+          ? bld.ty - 0.35
+          : Math.min(WORLD_ROWS - 2, bld.ty + bld.h + 0.4);
+      setWalkTarget(destX, destY);
       onBuildingClick(bld, e.clientX, e.clientY);
       return;
     }
 
     // 3. Caso contrário, anda com o personagem fazendeiro até o ponto clicado no mapa!
-    if (worldRef.current.tiles[ty]?.[tx] !== 'water') {
-      playerRef.current.targetX = worldTileX;
-      playerRef.current.targetY = worldTileY;
+    if (!isPointBlocked(worldTileX, worldTileY, worldRef.current, stateRef.current)) {
+      setWalkTarget(worldTileX, worldTileY);
+    } else {
+      clickedTileRef.current = null;
     }
   };
 
@@ -844,8 +1036,23 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         if (plot.unlocked) {
           lastDragPlotRef.current = plotCoord.plotId;
           clickedTileRef.current = { tx: hit.tx, ty: hit.ty };
-          playerRef.current.targetX = hit.tx + 0.5;
-          playerRef.current.targetY = hit.ty + 0.8;
+          const path = findWalkPath(
+            playerRef.current.x,
+            playerRef.current.y,
+            hit.tx + 0.5,
+            hit.ty + 0.8,
+            worldRef.current,
+            stateRef.current
+          );
+          if (path.length > 0) {
+            playerRef.current.targetX = path[0].x;
+            playerRef.current.targetY = path[0].y;
+            playerRef.current.waypoints = path.slice(1);
+          } else {
+            playerRef.current.targetX = hit.tx + 0.5;
+            playerRef.current.targetY = hit.ty + 0.8;
+            playerRef.current.waypoints = [];
+          }
           onPlotAction(plotCoord.plotId, e.clientX, e.clientY);
         }
       }
@@ -1252,6 +1459,24 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
         const moveSpeed = 5.4 * getPlayerFatigueSpeedMultiplier(st.hoursAwake || 0);
 
+        const clearClickTarget = () => {
+          p.targetX = null;
+          p.targetY = null;
+          p.waypoints = [];
+          p.isMoving = false;
+          if (
+            lastPointerTypeRef.current !== 'mouse' ||
+            (hoverTileRef.current &&
+              clickedTileRef.current &&
+              hoverTileRef.current.tx === clickedTileRef.current.tx &&
+              hoverTileRef.current.ty === clickedTileRef.current.ty)
+          ) {
+            hoverTileRef.current = null;
+            setHoverInfo(null);
+          }
+          clickedTileRef.current = null;
+        };
+
         if (vx !== 0 || vy !== 0) {
           const len = Math.hypot(vx, vy);
           vx /= len;
@@ -1265,21 +1490,20 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             vx = dx / dist;
             vy = dy / dist;
             p.isMoving = true;
-          } else {
-            p.targetX = null;
-            p.targetY = null;
-            p.isMoving = false;
-            if (
-              lastPointerTypeRef.current !== 'mouse' ||
-              (hoverTileRef.current &&
-                clickedTileRef.current &&
-                hoverTileRef.current.tx === clickedTileRef.current.tx &&
-                hoverTileRef.current.ty === clickedTileRef.current.ty)
-            ) {
-              hoverTileRef.current = null;
-              setHoverInfo(null);
+          } else if (p.waypoints.length > 0) {
+            const nextWp = p.waypoints.shift()!;
+            p.targetX = nextWp.x;
+            p.targetY = nextWp.y;
+            const ndx = nextWp.x - p.x;
+            const ndy = nextWp.y - p.y;
+            const ndist = Math.hypot(ndx, ndy);
+            if (ndist > 0.05) {
+              vx = ndx / ndist;
+              vy = ndy / ndist;
+              p.isMoving = true;
             }
-            clickedTileRef.current = null;
+          } else {
+            clearClickTarget();
           }
         } else {
           p.isMoving = false;
@@ -1292,27 +1516,33 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             p.dir = vy < 0 ? 'up' : 'down';
           }
 
-          const nextX = Math.max(1.5, Math.min(WORLD_COLS - 1.5, p.x + vx * moveSpeed * dt));
-          const nextY = Math.max(2.0, Math.min(WORLD_ROWS - 1.5, p.y + vy * moveSpeed * dt));
+          const nextX = Math.max(0.9, Math.min(WORLD_COLS - 0.9, p.x + vx * moveSpeed * dt));
+          const nextY = Math.max(1.3, Math.min(WORLD_ROWS - 0.9, p.y + vy * moveSpeed * dt));
+          const wasBlocked = isPointBlocked(p.x, p.y, w, st);
 
-          const targetTile = w.tiles[Math.floor(nextY)]?.[Math.floor(nextX)];
-          if (targetTile !== 'water') {
+          if (!isPointBlocked(nextX, nextY, w, st)) {
+            p.x = nextX;
+            p.y = nextY;
+          } else if (
+            wasBlocked &&
+            w.tiles[Math.floor(nextY)]?.[Math.floor(nextX)] !== 'water'
+          ) {
+            // Permite sair caso tenha iniciado sobreposto a uma borda
             p.x = nextX;
             p.y = nextY;
           } else {
-            p.targetX = null;
-            p.targetY = null;
-            if (
-              lastPointerTypeRef.current !== 'mouse' ||
-              (hoverTileRef.current &&
-                clickedTileRef.current &&
-                hoverTileRef.current.tx === clickedTileRef.current.tx &&
-                hoverTileRef.current.ty === clickedTileRef.current.ty)
-            ) {
-              hoverTileRef.current = null;
-              setHoverInfo(null);
+            let slid = false;
+            if (Math.abs(vx) > 0.01 && !isPointBlocked(nextX, p.y, w, st)) {
+              p.x = nextX;
+              slid = true;
             }
-            clickedTileRef.current = null;
+            if (Math.abs(vy) > 0.01 && !isPointBlocked(p.x, nextY, w, st)) {
+              p.y = nextY;
+              slid = true;
+            }
+            if (!slid && keys.size === 0 && p.targetX !== null) {
+              clearClickTarget();
+            }
           }
         }
       }
@@ -1711,6 +1941,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       // 9. Desenhar o Personagem Principal (Fazendeiro do Jogador com Animação de Ação ou Cutscene de Sono!)
       if (!(sc.active && sc.farmerHidden)) {
         const pAct = sc.active ? null : playerActionRef.current;
+        const isPlayerSleepy = !sc.active && (st.hoursAwake || 0) >= 18;
         ctx.save();
         ctx.globalAlpha = sc.active ? sc.farmerAlpha : 1;
         drawPixelFarmer(
@@ -1726,7 +1957,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
           st.world.farmerName,
           pAct ? pAct.type : p.isMoving ? 'walk' : 'idle',
           pAct?.label,
-          st.world.skinColor || '#f7c6a0'
+          st.world.skinColor || '#f7c6a0',
+          isPlayerSleepy
         );
         ctx.restore();
       }
@@ -1963,7 +2195,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
       {/* Controles de Zoom sempre acessíveis e desobstruídos na lateral direita */}
       <div className="fixed right-3 top-1/2 -translate-y-1/2 z-30 pointer-events-auto">
-        <div className="wood-panel rounded-xl p-1.5 flex flex-col items-center gap-1 bg-[#3B2818]/92 border-2 border-[#6B3B1A] text-[#FAF6EE] shadow-xl">
+        <div className="wood-panel-dark rounded-xl p-1.5 flex flex-col items-center gap-1 bg-[#2E1C0E]/95 border-2 border-[#8A5026] text-[#FAF6EE] shadow-xl">
           <button
             onClick={() => setZoom((z) => clampZoom(z + 0.15))}
             disabled={zoom >= 2.2}

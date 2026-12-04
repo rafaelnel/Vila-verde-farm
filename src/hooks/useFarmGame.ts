@@ -272,8 +272,8 @@ export function useFarmGame() {
       } else if (e.key === '4') {
         const cur = latestStateRef.current;
         if (cur.tractorLevel === 0) {
-          setActiveModal('market');
-          showToast('Compre o Trator na aba Ferramentas & Trator!');
+          setActiveModal('tractor');
+          showToast('Compre o Trator na Garagem do Trator!');
         } else {
           setState((p) => ({ ...p, selectedTool: 'tractor' }));
         }
@@ -798,8 +798,8 @@ export function useFarmGame() {
       // Trator em Área
       if (state.selectedTool === 'tractor') {
         if (state.tractorLevel === 0) {
-          showToast('Compre o Trator Agrícola no Mercado para usar a mecanização!');
-          setActiveModal('market');
+          showToast('Compre o Trator Agrícola na Garagem do Trator!');
+          setActiveModal('tractor');
           return;
         }
 
@@ -1216,100 +1216,107 @@ export function useFarmGame() {
     ]
   );
 
-  const handleAnimalPenInteract = useCallback(
-    (animalId: AnimalType, clientX: number, clientY: number) => {
+  const handleCollectAnimalPen = useCallback(
+    (animalId: AnimalType) => {
       const pen = state.animalPens[animalId];
       const def = ANIMAL_PENS[animalId];
+      if (!pen.unlocked || pen.readyProducts <= 0) return;
+
+      if (totalInventoryCount + pen.readyProducts > storageDef.barnCapacity) {
+        showToast('Celeiro cheio! Venda produtos antes de recolher.');
+        setActiveModal('barn');
+        return;
+      }
+
       const bld = generatedWorld.buildings.find((b) => b.animalType === animalId);
+      sound.playHarvest();
+      triggerPlayerAction('harvest', 'Recolhendo');
+      if (bld) spawnPlotEffect(bld.tx + bld.w * 0.5 - 0.5, bld.ty + bld.h * 0.5, 'harvest');
+      spawnFloatingText(
+        `+${pen.readyProducts} ${def.productName}`,
+        'emerald',
+        `+${pen.readyProducts * 15} XP`
+      );
 
-      if (!pen.unlocked) {
-        setActiveModal('market');
-        showToast(`Construa o ${def.buildingName} na aba Animais & Currais!`);
+      setState((prev) => {
+        const currentPen = prev.animalPens[animalId];
+        const qty = currentPen.readyProducts;
+        if (qty <= 0) return prev;
+        const barnCap = getStorageLevelDef(prev.barnLevel).barnCapacity;
+        if (getBarnOccupancy(prev.inventory) + qty > barnCap) return prev;
+        const lvl = addXpAndCoins(prev, qty * 15, 0);
+        return {
+          ...prev,
+          xp: lvl.xp,
+          level: lvl.level,
+          inventory: {
+            ...prev.inventory,
+            [def.productId]: (prev.inventory[def.productId] || 0) + qty,
+          },
+          animalPens: {
+            ...prev.animalPens,
+            [animalId]: {
+              ...currentPen,
+              readyProducts: 0,
+            },
+          },
+        };
+      });
+    },
+    [
+      state.animalPens,
+      storageDef.barnCapacity,
+      totalInventoryCount,
+      generatedWorld.buildings,
+      showToast,
+      triggerPlayerAction,
+      spawnPlotEffect,
+      spawnFloatingText,
+    ]
+  );
+
+  const handleFeedAnimalPen = useCallback(
+    (animalId: AnimalType) => {
+      const pen = state.animalPens[animalId];
+      const def = ANIMAL_PENS[animalId];
+      if (!pen.unlocked || pen.count <= 0) return;
+
+      const feedAvail = state.inventory.animal_feed || 0;
+      if (feedAvail <= 0) {
+        showToast('Sem Ração Nutritiva! Produza no Moinho ou compre na Loja.');
         return;
       }
 
-      const floatX = Math.min(88, Math.max(12, (clientX / window.innerWidth) * 100));
-      const floatY = Math.min(80, Math.max(18, (clientY / window.innerHeight) * 100));
+      const bld = generatedWorld.buildings.find((b) => b.animalType === animalId);
+      sound.playAnimal();
+      triggerPlayerAction('feed', 'Alimentando');
+      if (bld) spawnPlotEffect(bld.tx + bld.w * 0.5 - 0.5, bld.ty + bld.h * 0.5, 'feed');
+      spawnFloatingText(`Alimentou ${def.name}`, 'amber', '+Ração no cocho');
 
-      if (pen.readyProducts > 0) {
-        if (totalInventoryCount + pen.readyProducts > storageDef.barnCapacity) {
-          showToast('Celeiro cheio! Venda produtos antes de recolher.');
-          setActiveModal('barn');
-          return;
-        }
-        sound.playHarvest();
-        triggerPlayerAction('harvest', 'Recolhendo');
-        if (bld) spawnPlotEffect(bld.tx + bld.w * 0.5 - 0.5, bld.ty + bld.h * 0.5, 'harvest');
-        spawnFloatingText(
-          `+${pen.readyProducts} ${def.productName}`,
-          'emerald',
-          `+${pen.readyProducts * 15} XP`,
-          floatX,
-          floatY
-        );
-        setState((prev) => {
-          const currentPen = prev.animalPens[animalId];
-          const qty = currentPen.readyProducts;
-          if (qty <= 0) return prev;
-          const barnCap = getStorageLevelDef(prev.barnLevel).barnCapacity;
-          if (getBarnOccupancy(prev.inventory) + qty > barnCap) return prev;
-          const lvl = addXpAndCoins(prev, qty * 15, 0);
-          return {
-            ...prev,
-            xp: lvl.xp,
-            level: lvl.level,
-            inventory: {
-              ...prev.inventory,
-              [def.productId]: (prev.inventory[def.productId] || 0) + qty,
+      setState((prev) => {
+        const curFeed = prev.inventory.animal_feed || 0;
+        const curPen = prev.animalPens[animalId];
+        if (curFeed <= 0 || !curPen.unlocked || curPen.count <= 0) return prev;
+        const give = Math.min(Math.max(1, curPen.count), curFeed);
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            animal_feed: curFeed - give,
+          },
+          animalPens: {
+            ...prev.animalPens,
+            [animalId]: {
+              ...curPen,
+              feedCount: curPen.feedCount + give,
             },
-            animalPens: {
-              ...prev.animalPens,
-              [animalId]: {
-                ...currentPen,
-                readyProducts: 0,
-              },
-            },
-          };
-        });
-        return;
-      }
-
-      if ((state.inventory.animal_feed || 0) > 0 && pen.count > 0) {
-        sound.playAnimal();
-        triggerPlayerAction('feed', 'Alimentando');
-        if (bld) spawnPlotEffect(bld.tx + bld.w * 0.5 - 0.5, bld.ty + bld.h * 0.5, 'feed');
-        spawnFloatingText(`Alimentou ${def.name}`, 'amber', '+Ração no cocho', floatX, floatY);
-        setState((prev) => {
-          const feedAvail = prev.inventory.animal_feed || 0;
-          if (feedAvail <= 0) return prev;
-          const give = Math.min(2, feedAvail);
-          return {
-            ...prev,
-            inventory: {
-              ...prev.inventory,
-              animal_feed: feedAvail - give,
-            },
-            animalPens: {
-              ...prev.animalPens,
-              [animalId]: {
-                ...prev.animalPens[animalId],
-                feedCount: prev.animalPens[animalId].feedCount + give,
-              },
-            },
-          };
-        });
-      } else if (pen.count === 0) {
-        setActiveModal('market');
-        showToast(`Compre sua primeira ${def.name} na Loja!`);
-      } else {
-        showToast('Sem Ração Nutritiva! Produza no Moinho ou compre no Mercado.');
-      }
+          },
+        };
+      });
     },
     [
       state.animalPens,
       state.inventory.animal_feed,
-      storageDef.barnCapacity,
-      totalInventoryCount,
       generatedWorld.buildings,
       showToast,
       triggerPlayerAction,
@@ -1459,7 +1466,7 @@ export function useFarmGame() {
     ]
   );
 
-  // Interação ao clicar em qualquer construção do mundo 2D!
+  // Interação ao clicar em qualquer construção do mundo 2D — cada construção abre seu próprio modal dedicado!
   const handleBuildingClick = useCallback(
     (building: WorldBuilding, clientX: number, clientY: number) => {
       if (building.id === 'mailbox') {
@@ -1470,8 +1477,12 @@ export function useFarmGame() {
         setActiveModal('barn');
         return;
       }
-      if (building.id === 'market_stall' || building.id === 'tractor_garage') {
+      if (building.id === 'market_stall') {
         setActiveModal('market');
+        return;
+      }
+      if (building.id === 'tractor_garage') {
+        setActiveModal('tractor');
         return;
       }
       if (building.id === 'farmhouse') {
@@ -1521,48 +1532,35 @@ export function useFarmGame() {
         return;
       }
       if (building.machineType) {
-        const mac = state.machines[building.machineType];
-        if (mac.readyOutputId) {
-          handleCollectMachine(building.machineType);
-        } else {
-          setActiveModal('artisan');
-        }
+        const modalByMachine: Record<MachineType, ActiveModal> = {
+          windmill: 'machine_windmill',
+          dairy: 'machine_dairy',
+          bakery: 'machine_bakery',
+        };
+        setActiveModal(modalByMachine[building.machineType]);
         return;
       }
       if (building.groveType) {
-        const grove = state.groves?.[building.groveType];
-        if (!grove?.unlocked) {
-          setActiveModal('market');
-          showToast(
-            `Construa o ${GROVE_DEFS[building.groveType].name} na aba Expansão & Pomar da Loja!`
-          );
-        } else if (grove.readyProducts > 0) {
-          handleCollectGrove(building.groveType, clientX, clientY);
-        } else {
-          showToast(
-            `${GROVE_DEFS[building.groveType].name} Nv.${grove.level}/3 em produção (${Math.floor(
-              grove.progress
-            )}%). ${GROVE_DEFS[building.groveType].passiveBonusText}`
-          );
-        }
+        setActiveModal(building.groveType === 'orchard' ? 'grove_orchard' : 'grove_apiary');
         return;
       }
       if (building.animalType) {
-        handleAnimalPenInteract(building.animalType, clientX, clientY);
+        const modalByAnimal: Record<AnimalType, ActiveModal> = {
+          chicken: 'animal_chicken',
+          cow: 'animal_cow',
+          sheep: 'animal_sheep',
+          pig: 'animal_pig',
+        };
+        setActiveModal(modalByAnimal[building.animalType]);
       }
     },
     [
       state.plots,
-      state.machines,
-      state.groves,
       generatedWorld.plotCoords,
       triggerPlayerAction,
       spawnPlotEffect,
       spawnFloatingText,
       showToast,
-      handleCollectMachine,
-      handleCollectGrove,
-      handleAnimalPenInteract,
     ]
   );
 
@@ -3473,6 +3471,8 @@ export function useFarmGame() {
     handleUpgradeTool,
     handleUnlockAnimalPen,
     handleBuyAnimal,
+    handleFeedAnimalPen,
+    handleCollectAnimalPen,
     handleSellProduct,
     handleSellAllBarn,
     handleUnlockMachine,

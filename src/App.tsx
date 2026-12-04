@@ -26,7 +26,6 @@ import {
   CloudRain,
   Coins,
   Droplets,
-  Factory,
   Home,
   Moon,
   Mountain,
@@ -98,6 +97,8 @@ export function App() {
     handleUpgradeTool,
     handleUnlockAnimalPen,
     handleBuyAnimal,
+    handleFeedAnimalPen,
+    handleCollectAnimalPen,
     handleSellProduct,
     handleSellAllBarn,
     handleUnlockMachine,
@@ -126,12 +127,10 @@ export function App() {
   const xpForNext = getXpForNextLevel(state.level);
   const xpPct = Math.min(100, Math.round((state.xp / Math.max(1, xpForNext)) * 100));
   const pendingOrdersCount = state.orders.filter((o) => !o.completed).length;
-  const readyMachinesCount = Object.values(state.machines).filter((m) =>
-    Boolean(m.readyOutputId)
-  ).length;
   const hiredStaffCount = Object.values(state.staff).filter((s) => s.hired && s.active).length;
   const hoursAwake = state.hoursAwake || 0;
   const fatigueMult = getPlayerFatigueSpeedMultiplier(hoursAwake);
+  const isSleepy = hoursAwake >= 18;
   const isFatigued = hoursAwake > 24 && fatigueMult < 1;
 
   const formatHour = (h: number) => {
@@ -142,8 +141,8 @@ export function App() {
 
   const selectTool = (tool: ToolType) => {
     if (tool === 'tractor' && state.tractorLevel === 0) {
-      setActiveModal('market');
-      showToast('Compre o Trator na aba Ferramentas & Trator!');
+      setActiveModal('tractor');
+      showToast('Compre o Trator na Garagem do Trator!');
       return;
     }
     setState((p) => ({ ...p, selectedTool: tool }));
@@ -205,78 +204,112 @@ export function App() {
         </div>
       )}
 
-      {/* TOP HUD — Limpa, Responsiva e Sem Duplicidade do Botão Config. */}
+      {/* TOP HUD — Componente Único Compacto & Responsivo */}
       <header className="fixed top-2 left-2 right-2 z-20 pointer-events-none flex justify-center">
         {isTopHudMinimized ? (
-          <div className="wood-panel rounded-xl px-3 py-1.5 flex flex-wrap items-center gap-2 pointer-events-auto shadow-lg max-w-full bg-[#3B2818]/95 border-2 border-[#6B3B1A] text-[#FAF6EE]">
-            <span className="font-display font-bold text-xs sm:text-sm text-[#FEF3C7] truncate max-w-[140px]">
-              {state.world.farmName}
+          <div className="wood-panel-dark rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 pointer-events-auto shadow-lg bg-[#2E1C0E]/95 border-2 border-[#8A5026] text-[#FAF6EE]">
+            {/* Dinheiro */}
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1F1309] border border-[#6B3B1A] text-xs font-mono-num font-bold text-[#FACC15]">
+              <Coins className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>${state.coins}</span>
             </span>
-            <span className="px-2 py-0.5 rounded bg-[#D97706] text-white text-[11px] font-mono-num font-bold">
-              Nv.{state.level}
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#2A1B0E] border border-[#6B3B1A] text-xs font-mono-num font-bold text-[#FACC15]">
-              <Coins className="w-3.5 h-3.5" />${state.coins}
-            </span>
-            <span className="px-2 py-0.5 rounded bg-[#2A1B0E] border border-[#6B3B1A] text-[11px] font-mono-num text-[#E2D6C3]">
-              {cal.seasonName} D.{cal.dayOfMonth} ({cal.weekdayShort}) · {formatHour(state.hour)}
-            </span>
-            {isFatigued && (
-              <span
-                className="px-1.5 py-0.5 rounded bg-[#7F1D1D] border border-[#F87171] text-[10px] font-mono-num font-bold text-[#FECACA]"
-                title={`Mais de 24h sem dormir (${Math.floor(hoursAwake)}h)! Vá dormir na Casa para voltar a 100% de velocidade.`}
-              >
-                Lento {Math.round(fatigueMult * 100)}%
+
+            {/* Dia e Horário */}
+            <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#1F1309] border border-[#6B3B1A] text-[11px] font-bold">
+              <span className="font-mono-num text-[#FACC15]">
+                D.{cal.dayOfMonth} ({cal.weekdayShort})
               </span>
+              <span className="font-mono-num text-white bg-[#5C3A1E] px-1.5 rounded">
+                {formatHour(state.hour)}
+              </span>
+            </div>
+
+            {isSleepy && (
+              <button
+                onClick={() => setActiveModal('sleep')}
+                disabled={isSleeping}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
+                  isFatigued
+                    ? 'bg-[#7F1D1D] hover:bg-[#991B1B] border-[#F87171] text-[#FECACA]'
+                    : 'bg-[#312E81] hover:bg-[#3730A3] border-[#818CF8] text-[#FEF08A]'
+                }`}
+                title={
+                  isFatigued
+                    ? `Sonolento (${Math.floor(hoursAwake)}h acordado · Velocidade ${Math.round(
+                        fatigueMult * 100
+                      )}%). Clique para dormir!`
+                    : `Sonolento (${Math.floor(hoursAwake)}h acordado). Clique para dormir!`
+                }
+              >
+                <Moon className="w-3 h-3" />
+                <span>
+                  {isFatigued
+                    ? `Sonolento ${Math.round(fatigueMult * 100)}%`
+                    : 'Sonolento'}
+                </span>
+              </button>
             )}
 
-            {/* Botão Direto Dormir */}
+            {/* Logo de Save */}
             <button
-              onClick={() => setActiveModal('sleep')}
-              disabled={isSleeping}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#312e81] hover:bg-[#3730a3] disabled:opacity-60 disabled:cursor-not-allowed border border-[#818cf8] text-[#fef08a] text-xs font-bold cursor-pointer"
-              title="Dormir até as 06:00 da manhã"
+              onClick={handleManualSave}
+              className="p-1.5 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] text-white cursor-pointer"
+              title="Salvar progresso manualmente agora"
+              aria-label="Salvar jogo"
             >
-              <Moon className="w-3.5 h-3.5" />
-              <span>{isSleeping ? 'Dormindo...' : 'Dormir'}</span>
+              <Save className="w-3.5 h-3.5" />
             </button>
 
+            {/* Casa */}
+            <button
+              onClick={() => setActiveModal('customize')}
+              className="p-1.5 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] cursor-pointer"
+              title="Pintura da Casa, Cercas & Guarda-Roupa"
+              aria-label="Casa e personalização"
+            >
+              <Home className="w-3.5 h-3.5" />
+            </button>
+
+            {/* Config. */}
             <button
               onClick={() => setActiveModal('settings')}
               className="p-1.5 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] cursor-pointer"
-              title="Configurações, Áudio e Save"
+              title="Configurações, Áudio e Menu Inicial"
+              aria-label="Configurações"
             >
               <Settings className="w-3.5 h-3.5" />
             </button>
 
+            {/* Expandir HUD */}
             <button
               onClick={() => setIsTopHudMinimized(false)}
-              className="p-1.5 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] cursor-pointer"
+              className="p-1.5 rounded-lg bg-[#4A2C18] hover:bg-[#6B3B1A] text-[#FACC15] cursor-pointer"
               title="Expandir HUD Superior"
+              aria-label="Expandir HUD Superior"
             >
               <ChevronDown className="w-3.5 h-3.5" />
             </button>
           </div>
         ) : (
-          <div className="w-full max-w-7xl flex flex-wrap items-center justify-between gap-2">
-            {/* Bloco Esquerdo: Fazenda, Nível/XP, Moedas, Estoques e Minérios */}
-            <div className="wood-panel rounded-xl px-3 py-1.5 flex flex-wrap items-center gap-2 sm:gap-3 pointer-events-auto shadow-lg bg-[#3B2818]/95 border-2 border-[#6B3B1A] text-[#FAF6EE]">
+          <div className="wood-panel-dark w-full max-w-7xl rounded-xl px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 pointer-events-auto shadow-lg bg-[#2E1C0E]/95 border-2 border-[#8A5026] text-[#FAF6EE]">
+            {/* Grupo Esquerdo: Nível/XP, Fazenda, Moedas, Silo, Celeiro & Minérios */}
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-[#D97706] text-white font-mono-num font-bold text-xs">
+                <span className="px-2 py-0.5 rounded-md bg-[#D97706] text-white font-mono-num font-bold text-xs shadow-xs">
                   NV.{state.level}
                 </span>
                 <div className="min-w-0">
-                  <div className="font-display font-bold text-xs sm:text-sm text-[#FEF3C7] truncate max-w-[130px] sm:max-w-[180px]">
+                  <div className="font-display font-bold text-xs sm:text-sm text-[#FFFBEB] truncate max-w-[130px] sm:max-w-[175px]">
                     {state.world.farmName}
                   </div>
                   <div className="hidden sm:flex items-center gap-1.5">
-                    <div className="w-16 h-1.5 bg-[#2A1B0E] rounded-full overflow-hidden">
+                    <div className="w-16 h-1.5 bg-[#1B1007] rounded-full overflow-hidden border border-[#6B3B1A]/60">
                       <div
                         className="h-full bg-[#FACC15] transition-all"
                         style={{ width: `${xpPct}%` }}
                       />
                     </div>
-                    <span className="text-[9px] font-mono-num text-[#E2D6C3]">
+                    <span className="text-[9px] font-mono-num font-semibold text-[#F5E6CC]">
                       {state.xp}/{xpForNext}
                     </span>
                   </div>
@@ -284,7 +317,7 @@ export function App() {
               </div>
 
               {/* Moedas */}
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#2A1B0E] border border-[#6B3B1A] font-mono-num font-bold text-xs sm:text-sm text-[#FACC15]">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1F1309] border border-[#6B3B1A] font-mono-num font-bold text-xs sm:text-sm text-[#FACC15]">
                 <Coins className="w-4 h-4 text-[#FACC15]" />
                 <span>${state.coins}</span>
               </div>
@@ -293,7 +326,7 @@ export function App() {
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setActiveModal('market')}
-                  className="px-2 py-1 rounded-lg bg-[#2A1B0E] hover:bg-[#4A2C18] border border-[#6B3B1A] text-[11px] font-mono-num font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-[#1F1309] hover:bg-[#4A2C18] border border-[#6B3B1A] text-[11px] font-mono-num font-bold flex items-center gap-1 cursor-pointer"
                   title="Capacidade da Torre do Silo (Sementes + Ração + Adubo)"
                 >
                   <Sprout className="w-3.5 h-3.5 text-[#4ADE80]" />
@@ -301,7 +334,7 @@ export function App() {
                     className={
                       siloOccupancy.total >= storageDef.siloCapacity
                         ? 'text-[#F87171]'
-                        : 'text-[#E2D6C3]'
+                        : 'text-[#F5E6CC]'
                     }
                   >
                     {siloOccupancy.total}/{storageDef.siloCapacity}
@@ -310,7 +343,7 @@ export function App() {
 
                 <button
                   onClick={() => setActiveModal('barn')}
-                  className="px-2 py-1 rounded-lg bg-[#2A1B0E] hover:bg-[#4A2C18] border border-[#6B3B1A] text-[11px] font-mono-num font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-[#1F1309] hover:bg-[#4A2C18] border border-[#6B3B1A] text-[11px] font-mono-num font-bold flex items-center gap-1 cursor-pointer"
                   title="Capacidade do Celeiro (Colheitas + Produtos + Peixes)"
                 >
                   <Package className="w-3.5 h-3.5 text-[#FBBF24]" />
@@ -318,7 +351,7 @@ export function App() {
                     className={
                       totalInventoryCount >= storageDef.barnCapacity
                         ? 'text-[#F87171]'
-                        : 'text-[#E2D6C3]'
+                        : 'text-[#F5E6CC]'
                     }
                   >
                     {totalInventoryCount}/{storageDef.barnCapacity}
@@ -326,11 +359,11 @@ export function App() {
                 </button>
               </div>
 
-              {/* Resumo Compacto de Minérios (Visível em telas médias/grandes) */}
+              {/* Resumo Compacto de Minérios (Visível em telas grandes) */}
               {state.ores && (
                 <button
                   onClick={() => setActiveModal('workbench')}
-                  className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#2A1B0E] hover:bg-[#4A2C18] border border-[#6B3B1A] text-[11px] font-mono-num cursor-pointer"
+                  className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#1F1309] hover:bg-[#4A2C18] border border-[#6B3B1A] text-[11px] font-mono-num cursor-pointer"
                   title="Estoque de Recursos da Mina (Clique para abrir a Oficina)"
                 >
                   {(Object.keys(ORE_DEFS) as OreId[]).map((oId) => (
@@ -339,7 +372,7 @@ export function App() {
                         className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: ORE_DEFS[oId].accent }}
                       />
-                      <span className="text-[#E2D6C3] font-bold">
+                      <span className="text-[#F5E6CC] font-bold">
                         {state.ores?.[oId] || 0}
                       </span>
                     </span>
@@ -348,11 +381,10 @@ export function App() {
               )}
             </div>
 
-            {/* Bloco Direito: Calendário, Relógio Fixo 5min, Dormir, Casa, Salvar e Config. */}
-            <div className="wood-panel rounded-xl px-3 py-1.5 flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto shadow-lg bg-[#3B2818]/95 border-2 border-[#6B3B1A] text-[#FAF6EE]">
-              {/* Estação & Clima */}
+            {/* Grupo Direito: Clima, Calendário, Relógio, Dormir, Casa, Salvar, Config. e Minimizar */}
+            <div className="flex flex-wrap items-center gap-1.5">
               <div
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#2A1B0E] border border-[#6B3B1A] text-[11px] font-bold"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1F1309] border border-[#6B3B1A] text-[11px] font-bold"
                 title={WEATHER_INFO[state.weather].effectText}
               >
                 {state.weather === 'rainy' ? (
@@ -369,17 +401,31 @@ export function App() {
                 <span className="font-mono-num text-white bg-[#5C3A1E] px-1.5 py-0.2 rounded">
                   {formatHour(state.hour)}
                 </span>
-                {isFatigued && (
-                  <span
-                    className="font-mono-num text-[#FECACA] bg-[#7F1D1D] px-1.5 py-0.2 rounded text-[10px]"
-                    title={`Mais de 24h sem dormir (${Math.floor(hoursAwake)}h)! Vá dormir na Casa.`}
+                {isSleepy && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('sleep')}
+                    disabled={isSleeping}
+                    className={`font-mono-num px-1.5 py-0.2 rounded text-[10px] font-bold cursor-pointer border ${
+                      isFatigued
+                        ? 'text-[#FECACA] bg-[#7F1D1D] border-[#F87171]/60'
+                        : 'text-[#FEF08A] bg-[#312E81] border-[#818CF8]/60'
+                    }`}
+                    title={
+                      isFatigued
+                        ? `Mais de 24h sem dormir (${Math.floor(
+                            hoursAwake
+                          )}h)! Velocidade reduzida para ${Math.round(fatigueMult * 100)}%.`
+                        : `${Math.floor(hoursAwake)}h acordado — personagem com sono! Vá dormir na Casa.`
+                    }
                   >
-                    Lento {Math.round(fatigueMult * 100)}%
-                  </span>
+                    {isFatigued
+                      ? `Sonolento · ${Math.round(fatigueMult * 100)}%`
+                      : 'Sonolento'}
+                  </button>
                 )}
               </div>
 
-              {/* Botão Direto e Rápido para Dormir (abre SleepModal dedicado) */}
               <button
                 onClick={() => setActiveModal('sleep')}
                 disabled={isSleeping}
@@ -390,30 +436,27 @@ export function App() {
                 <span>{isSleeping ? 'Dormindo...' : 'Dormir'}</span>
               </button>
 
-              {/* Botão Casa (Pintura & Guarda-Roupa) */}
               <button
                 onClick={() => setActiveModal('customize')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] text-xs font-bold cursor-pointer"
                 title="Pintura da Casa, Cercas & Guarda-Roupa"
               >
                 <Home className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">Casa</span>
               </button>
 
-              {/* Botão Salvar Agora */}
               <button
                 onClick={handleManualSave}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-bold cursor-pointer"
                 title="Salvar progresso manualmente agora"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Salvar</span>
               </button>
 
-              {/* Único Botão Centralizado de Configurações */}
               <button
                 onClick={() => setActiveModal('settings')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] text-xs font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] text-xs font-bold cursor-pointer"
                 title="Configurações, Áudio e Menu Inicial"
               >
                 <Settings className="w-3.5 h-3.5" />
@@ -422,8 +465,9 @@ export function App() {
 
               <button
                 onClick={() => setIsTopHudMinimized(true)}
-                className="p-1 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] cursor-pointer"
+                className="p-1.5 rounded-lg bg-[#5C3A1E] hover:bg-[#784B27] text-[#FEF3C7] cursor-pointer"
                 title="Minimizar HUD Superior"
+                aria-label="Minimizar HUD Superior"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
               </button>
@@ -436,14 +480,14 @@ export function App() {
       <div className="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-none w-full max-w-[98vw] px-2">
         {/* Legenda discreta e simples logo acima da barra de sementes */}
         {bottomCaption && (
-          <div className="px-2.5 py-0.5 rounded bg-black/45 text-[#E7DFD1]/85 text-[10px] leading-tight truncate text-center max-w-[90vw]">
+          <div className="px-3 py-0.5 rounded-md bg-[#1C120B]/85 border border-[#8A5026]/70 text-[#FEF3C7] text-[10px] font-medium leading-tight truncate text-center max-w-[90vw] shadow-sm">
             {bottomCaption}
           </div>
         )}
 
         {/* Faixa de Sementes com Scroll Horizontal Suave */}
-        <div className="wood-panel rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 pointer-events-auto shadow-xl overflow-x-auto max-w-full bg-[#3B2818]/95 border-2 border-[#6B3B1A]">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#E2D6C3] px-1 hidden sm:inline shrink-0">
+        <div className="wood-panel-dark rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 pointer-events-auto shadow-xl overflow-x-auto max-w-full bg-[#2E1C0E]/95 border-2 border-[#8A5026]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#F5E6CC] px-1 hidden sm:inline shrink-0">
             Sementes:
           </span>
           {(Object.keys(CROPS) as CropId[]).map((cropId) => {
@@ -464,10 +508,10 @@ export function App() {
                 }) · No Silo: ${count}`}
                 className={`relative flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
                   !isUnlocked
-                    ? 'opacity-40 cursor-not-allowed bg-[#2A1B0E] text-[#8A725A]'
+                    ? 'opacity-55 cursor-not-allowed bg-[#1F1309] text-[#C4B097] border border-[#5C3A1E]'
                     : isSelected
                     ? 'bg-[#D97706] text-white ring-2 ring-[#FEF08A] scale-105 cursor-pointer'
-                    : 'bg-[#2A1B0E] hover:bg-[#4A2C18] text-[#FAF6EE] border border-[#6B3B1A] cursor-pointer'
+                    : 'bg-[#1F1309] hover:bg-[#4A2C18] text-[#FAF6EE] border border-[#6B3B1A] cursor-pointer'
                 }`}
               >
                 <CropSprite cropId={cropId} progress={100} className="w-5 h-5 shrink-0" />
@@ -497,7 +541,7 @@ export function App() {
         </div>
 
         {/* Barra Principal de Ferramentas (Atalhos 1 a 5) e Menus Rápidos */}
-        <div className="wood-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 sm:gap-2 pointer-events-auto shadow-2xl overflow-x-auto max-w-full bg-[#3B2818]/95 border-2 border-[#6B3B1A]">
+        <div className="wood-panel-dark rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 sm:gap-2 pointer-events-auto shadow-2xl overflow-x-auto max-w-full bg-[#2E1C0E]/95 border-2 border-[#8A5026]">
           {/* 5 Ferramentas com Atalhos de Teclado 1–5 */}
           <div className="flex items-center gap-1.5 pr-2 border-r-2 border-[#6B3B1A] shrink-0">
             <button
@@ -620,20 +664,6 @@ export function App() {
             </button>
 
             <button
-              onClick={() => setActiveModal('artisan')}
-              className="relative flex flex-col items-center justify-center px-2.5 h-12 rounded-xl bg-[#2A1B0E] hover:bg-[#4A2C18] text-[#FAF6EE] border border-[#6B3B1A] text-xs font-bold cursor-pointer shrink-0"
-              title="Usinas Artesanais (Moinho, Queijaria e Padaria)"
-            >
-              <Factory className="w-4 h-4 text-[#F97316]" />
-              <span className="text-[10px] mt-0.5">Usinas</span>
-              {readyMachinesCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#16A34A] text-white text-[9px] font-mono-num flex items-center justify-center animate-bounce">
-                  {readyMachinesCount}
-                </span>
-              )}
-            </button>
-
-            <button
               onClick={() => setActiveModal('workbench')}
               className="flex flex-col items-center justify-center px-2.5 h-12 rounded-xl bg-[#2A1B0E] hover:bg-[#4A2C18] text-[#FAF6EE] border border-[#6B3B1A] text-xs font-bold cursor-pointer shrink-0"
               title="Oficina de Aspersores & Infraestrutura"
@@ -718,8 +748,11 @@ export function App() {
         onBuyFertilizer={handleBuyFertilizer}
         onBuyFeed={handleBuyFeed}
         onUpgradeTool={handleUpgradeTool}
+        onEquipTractor={() => setState((p) => ({ ...p, selectedTool: 'tractor' }))}
         onUnlockAnimalPen={handleUnlockAnimalPen}
         onBuyAnimal={handleBuyAnimal}
+        onFeedAnimalPen={handleFeedAnimalPen}
+        onCollectAnimalPen={handleCollectAnimalPen}
         onSellProduct={handleSellProduct}
         onSellAllBarn={handleSellAllBarn}
         onUnlockMachine={handleUnlockMachine}

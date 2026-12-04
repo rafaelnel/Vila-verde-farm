@@ -68,8 +68,16 @@ export interface WorldBuilding {
   modalTarget?:
     | 'market'
     | 'barn'
-    | 'animals'
-    | 'artisan'
+    | 'tractor'
+    | 'machine_windmill'
+    | 'machine_dairy'
+    | 'machine_bakery'
+    | 'grove_orchard'
+    | 'grove_apiary'
+    | 'animal_chicken'
+    | 'animal_cow'
+    | 'animal_sheep'
+    | 'animal_pig'
     | 'orders'
     | 'customize'
     | 'farmhouse_menu'
@@ -257,7 +265,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 2,
       w: 4,
       h: 4,
-      modalTarget: 'market',
+      modalTarget: 'tractor',
     },
     {
       id: 'workbench',
@@ -336,7 +344,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 10,
       w: 5,
       h: 5,
-      modalTarget: 'artisan',
+      modalTarget: 'grove_orchard',
       groveType: 'orchard',
     },
     {
@@ -346,7 +354,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 17,
       w: 5,
       h: 4,
-      modalTarget: 'artisan',
+      modalTarget: 'grove_apiary',
       groveType: 'apiary',
     },
 
@@ -358,7 +366,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 10,
       w: 4,
       h: 5,
-      modalTarget: 'artisan',
+      modalTarget: 'machine_windmill',
       machineType: 'windmill',
     },
     {
@@ -368,7 +376,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 16,
       w: 4,
       h: 4,
-      modalTarget: 'artisan',
+      modalTarget: 'machine_dairy',
       machineType: 'dairy',
     },
     {
@@ -378,7 +386,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 21,
       w: 4,
       h: 4,
-      modalTarget: 'artisan',
+      modalTarget: 'machine_bakery',
       machineType: 'bakery',
     },
 
@@ -390,7 +398,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 10,
       w: 7,
       h: 5,
-      modalTarget: 'animals',
+      modalTarget: 'animal_chicken',
       animalType: 'chicken',
     },
     {
@@ -400,7 +408,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 10,
       w: 7,
       h: 5,
-      modalTarget: 'animals',
+      modalTarget: 'animal_cow',
       animalType: 'cow',
     },
     {
@@ -410,7 +418,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 17,
       w: 7,
       h: 5,
-      modalTarget: 'animals',
+      modalTarget: 'animal_sheep',
       animalType: 'sheep',
     },
     {
@@ -420,7 +428,7 @@ export function generateWorld(config: WorldConfig): GeneratedWorld {
       ty: 17,
       w: 7,
       h: 5,
-      modalTarget: 'animals',
+      modalTarget: 'animal_pig',
       animalType: 'pig',
     },
   ];
