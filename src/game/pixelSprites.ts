@@ -1703,6 +1703,192 @@ function drawMiniBarnProductOnMap(
   }
 }
 
+// Auxiliar reutilizável: desenha telhado de telhas escalonadas 32-bit no padrão da Casa da Fazenda
+function drawShingledRoof(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  baseColor: string
+) {
+  const rDark = shadeHex(baseColor, 0.72);
+  const rLight = shadeHex(baseColor, 1.18);
+  const rHi = shadeHex(baseColor, 1.32);
+
+  px(ctx, x, y, w, h, INK);
+  px(ctx, x + 2, y + 2, w - 4, h - 4, baseColor);
+  // Cumeeira superior iluminada
+  px(ctx, x + 4, y + 2, w - 8, 3, rHi);
+  // Beiral sombreado inferior
+  px(ctx, x + 2, y + h - 5, w - 4, 3, rDark);
+
+  // Telhas escalonadas em fileiras (exatamente como a Casa da Fazenda)
+  for (let row = 0; row * 6 + 6 < h - 4; row++) {
+    const ry = y + 5 + row * 6;
+    const shift = (row % 2) * 5;
+    for (let rx = x + 4 + shift; rx < x + w - 10; rx += 10) {
+      px(ctx, rx, ry, 7, 4, rLight);
+      px(ctx, rx, ry + 3, 7, 1, rDark);
+    }
+  }
+}
+
+// Auxiliar reutilizável: desenha janela envidraçada com venezianas e brilho 32-bit
+function drawDetailedWindow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  shutterColor: string,
+  lit = false,
+  hasFlowerBox = false
+) {
+  const shDark = shadeHex(shutterColor, 0.76);
+  // Venezianas laterais
+  px(ctx, x - 5, y, 5, h, INK);
+  px(ctx, x - 4, y + 1, 3, h - 2, shutterColor);
+  px(ctx, x - 4, y + 3, 3, 1, shDark);
+  px(ctx, x - 4, y + h - 4, 3, 1, shDark);
+
+  px(ctx, x + w, y, 5, h, INK);
+  px(ctx, x + w + 1, y + 1, 3, h - 2, shutterColor);
+  px(ctx, x + w + 1, y + 3, 3, 1, shDark);
+  px(ctx, x + w + 1, y + h - 4, 3, 1, shDark);
+
+  // Moldura e vidraça
+  px(ctx, x, y, w, h, INK);
+  px(ctx, x + 2, y + 2, w - 4, h - 4, lit ? '#fef08a' : '#38bdf8');
+  px(ctx, x + 3, y + 3, Math.max(2, Math.floor((w - 6) * 0.5)), 3, lit ? '#ffffff' : '#bae6fd');
+  // Travessas da janela
+  px(ctx, x + Math.floor(w / 2) - 1, y + 2, 2, h - 4, '#5c3317');
+  px(ctx, x + 2, y + Math.floor(h / 2) - 1, w - 4, 2, '#5c3317');
+
+  // Floreira abaixo da janela
+  if (hasFlowerBox) {
+    px(ctx, x - 2, y + h - 1, w + 4, 6, INK);
+    px(ctx, x - 1, y + h, w + 2, 4, '#8c5024');
+    px(ctx, x, y + h - 2, 3, 3, '#22c55e');
+    px(ctx, x + Math.floor(w / 2) - 1, y + h - 3, 3, 3, '#f43f5e');
+    px(ctx, x + w - 3, y + h - 2, 3, 3, '#facc15');
+  }
+}
+
+// Auxiliar reutilizável: desenha terreno de obra rústico (estacas, madeira, pedras e placa) em vez de bloco liso
+function drawConstructionPlotSite(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  W: number,
+  H: number,
+  title: string,
+  accentColor: string,
+  kind: 'building' | 'orchard' | 'apiary' | 'pen'
+) {
+  // Relva levemente aplainada / canteiro demarcado
+  px(ctx, ox + 6, oy + 6, W - 12, H - 12, 'rgba(30, 20, 10, 0.14)');
+  px(ctx, ox + 8, oy + 8, W - 16, H - 16, kind === 'orchard' ? '#589e26' : kind === 'apiary' ? '#6db32b' : '#b88b4a');
+  px(ctx, ox + 12, oy + 12, W - 24, H - 24, kind === 'orchard' ? '#63ad2d' : kind === 'apiary' ? '#79bf34' : '#c99b57');
+
+  // Cordinha de demarcação entre estacas nos 4 cantos
+  ctx.fillStyle = '#fef3c7';
+  for (let dx = ox + 12; dx < ox + W - 12; dx += 8) {
+    ctx.fillRect(dx, oy + 10, 5, 1);
+    ctx.fillRect(dx, oy + H - 11, 5, 1);
+  }
+  for (let dy = oy + 12; dy < oy + H - 12; dy += 8) {
+    ctx.fillRect(ox + 10, dy, 1, 5);
+    ctx.fillRect(ox + W - 11, dy, 1, 5);
+  }
+
+  // Estacas de madeira nos 4 cantos
+  const corners = [
+    { x: ox + 6, y: oy + 4 },
+    { x: ox + W - 14, y: oy + 4 },
+    { x: ox + 6, y: oy + H - 18 },
+    { x: ox + W - 14, y: oy + H - 18 },
+  ];
+  corners.forEach((c) => {
+    px(ctx, c.x, c.y, 8, 14, INK);
+    px(ctx, c.x + 1, c.y + 1, 6, 12, '#8c5024');
+    px(ctx, c.x + 2, c.y + 1, 2, 10, '#c77f3c');
+    px(ctx, c.x + 1, c.y + 3, 6, 2, accentColor);
+  });
+
+  // Materiais de obra no canteiro (tábuas empilhadas, pedras ou mudinhas)
+  if (kind === 'orchard') {
+    // Mudinhas de macieira já marcadas no terreno
+    const saplings = [
+      { x: ox + 28, y: oy + 28 },
+      { x: ox + W - 36, y: oy + 28 },
+      { x: ox + 28, y: oy + H - 36 },
+      { x: ox + W - 36, y: oy + H - 36 },
+    ];
+    saplings.forEach((s) => {
+      px(ctx, s.x - 4, s.y + 8, 12, 4, '#6e451e');
+      px(ctx, s.x, s.y, 4, 10, '#6e3a14');
+      px(ctx, s.x - 4, s.y - 6, 12, 8, INK);
+      px(ctx, s.x - 3, s.y - 5, 10, 6, '#22c55e');
+      px(ctx, s.x - 1, s.y - 4, 5, 3, '#86efac');
+    });
+  } else if (kind === 'apiary') {
+    // Flores silvestres + suportes de colmeia vazios
+    const flowers = [
+      { x: ox + 24, y: oy + 26, c: '#f472b6' },
+      { x: ox + W - 30, y: oy + 28, c: '#facc15' },
+      { x: ox + 26, y: oy + H - 28, c: '#a855f7' },
+      { x: ox + W - 32, y: oy + H - 26, c: '#60a5fa' },
+    ];
+    flowers.forEach((f) => {
+      px(ctx, f.x, f.y + 3, 2, 5, '#15803d');
+      px(ctx, f.x - 2, f.y, 6, 4, INK);
+      px(ctx, f.x - 1, f.y + 1, 4, 2, f.c);
+    });
+  } else {
+    // Pilha de tábuas de madeira e blocos de pedra no canto inferior esquerdo
+    const lx = ox + 16;
+    const ly = oy + H - 32;
+    px(ctx, lx, ly, 30, 14, INK);
+    px(ctx, lx + 2, ly + 2, 26, 4, '#d99a4e');
+    px(ctx, lx + 2, ly + 7, 26, 5, '#b86f30');
+    px(ctx, lx + 4, ly + 2, 22, 1, '#f3c681');
+    // Pedras cortadas no canto superior direito
+    const rx = ox + W - 40;
+    const ry = oy + 16;
+    px(ctx, rx, ry, 22, 14, INK);
+    px(ctx, rx + 2, ry + 2, 9, 5, '#94a3b8');
+    px(ctx, rx + 12, ry + 2, 8, 5, '#cbd5e1');
+    px(ctx, rx + 4, ry + 8, 14, 4, '#64748b');
+  }
+
+  // Placa de madeira central esculpida em dois postes
+  const signW = Math.min(W - 24, Math.max(76, title.length * 7 + 20));
+  const signH = 28;
+  const sx = ox + Math.floor((W - signW) / 2);
+  const sy = oy + Math.floor((H - signH) / 2) - 4;
+
+  // Postes da placa
+  px(ctx, sx + 10, sy + signH - 2, 6, 12, INK);
+  px(ctx, sx + 11, sy + signH - 1, 4, 10, '#6e3a14');
+  px(ctx, sx + signW - 16, sy + signH - 2, 6, 12, INK);
+  px(ctx, sx + signW - 15, sy + signH - 1, 4, 10, '#6e3a14');
+
+  // Quadro da placa
+  px(ctx, sx, sy, signW, signH, INK);
+  px(ctx, sx + 2, sy + 2, signW - 4, signH - 4, '#8c5024');
+  px(ctx, sx + 4, sy + 4, signW - 8, signH - 8, '#fef3c7');
+  px(ctx, sx + 4, sy + 4, signW - 8, 3, accentColor);
+
+  ctx.fillStyle = '#3b1f0b';
+  ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, ox + W / 2, sy + 15);
+  ctx.fillStyle = '#9a3412';
+  ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
+  ctx.fillText('CONSTRUIR', ox + W / 2, sy + 23);
+}
+
 export function drawShippingBin(
   ctx: CanvasRenderingContext2D,
   tx: number,
@@ -1718,35 +1904,33 @@ export function drawShippingBin(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  // Complexo Celeiro & Silo ocupa 5x3 tiles = 160x96 pixels nativos 32-bit!
-  const W = 5 * TILE_PX; // 160px
-  const H = 3 * TILE_PX; // 96px
+  // Complexo Celeiro & Silo expandido para 6x4 tiles = 192x128 pixels nativos 32-bit!
+  const W = 6 * TILE_PX; // 192px
+  const H = 4 * TILE_PX; // 128px
   const clampedBarn = Math.max(0, Math.min(1, barnFillRatio));
   const clampedSilo = Math.max(0, Math.min(1, siloFillRatio));
 
   // Sombra geral do Complexo Celeiro & Silo
-  px(ctx, ox + 2, oy + H - 10, W - 4, 10, 'rgba(20, 12, 8, 0.3)');
+  px(ctx, ox + 4, oy + H - 12, W - 8, 12, 'rgba(20, 12, 8, 0.30)');
 
   // ==========================================================================
-  // 1. TORRE DO SILO (Esquerda: ox + 4 até ox + 54, largura = 50px)
-  //    Possui Corte Frontal / Visor Panorâmico onde Ração, Sementes e Adubo
-  //    aparecem fisicamente empilhados e enchendo a torre do Silo no mapa!
+  // 1. TORRE DO SILO (Esquerda: ox + 4 até ox + 62)
   // ==========================================================================
-  const siloTop = barnLevel >= 4 ? oy + 8 : barnLevel >= 2 ? oy + 12 : oy + 18;
-  const siloBaseY = oy + H - 8;
+  const siloTop = barnLevel >= 4 ? oy + 14 : barnLevel >= 2 ? oy + 18 : oy + 24;
+  const siloBaseY = oy + H - 10;
   const siloH = siloBaseY - siloTop;
 
-  // Se Nível 4 ou 5, desenha a 2ª Torre Auxiliar (Silo Gêmeo) atrás à esquerda
+  // Silo Gêmeo auxiliar no Nível 4+
   if (barnLevel >= 4) {
-    px(ctx, ox, siloTop + 6, 16, siloH - 6, INK);
-    px(ctx, ox + 2, siloTop + 8, 12, siloH - 10, barnLevel >= 5 ? '#cbd5e1' : '#94a3b8');
-    px(ctx, ox, siloTop + 1, 16, 7, INK);
-    px(ctx, ox + 2, siloTop + 3, 12, 4, barnLevel >= 5 ? '#eab308' : '#dc2626');
+    px(ctx, ox + 1, siloTop + 8, 18, siloH - 8, INK);
+    px(ctx, ox + 3, siloTop + 10, 14, siloH - 12, barnLevel >= 5 ? '#e2e8f0' : '#94a3b8');
+    px(ctx, ox + 1, siloTop + 1, 18, 9, INK);
+    px(ctx, ox + 3, siloTop + 3, 14, 5, barnLevel >= 5 ? '#eab308' : '#dc2626');
   }
 
-  // Corpo Cilíndrico Principal do Silo
-  const sX = ox + 8;
-  const sW = 44;
+  // Corpo Cilíndrico Principal do Silo com base de pedra
+  const sX = ox + 10;
+  const sW = 50;
   px(ctx, sX, siloTop, sW, siloH, INK);
   const siloBodyColor =
     barnLevel >= 5
@@ -1758,11 +1942,18 @@ export function drawShippingBin(
       : '#b86f30';
   const siloHighlight =
     barnLevel >= 3 ? '#ffffff' : barnLevel === 2 ? '#f5ebd6' : '#d68f49';
+  const siloShadow = shadeHex(siloBodyColor, 0.82);
   px(ctx, sX + 2, siloTop + 2, sW - 4, siloH - 4, siloBodyColor);
-  px(ctx, sX + 4, siloTop + 2, 6, siloH - 4, siloHighlight);
+  px(ctx, sX + 4, siloTop + 2, 7, siloH - 4, siloHighlight);
+  px(ctx, sX + sW - 8, siloTop + 2, 6, siloH - 4, siloShadow);
 
-  // Domo Arredondado do Silo + Claraboia Solar no topo
-  px(ctx, sX - 1, siloTop - 10, sW + 2, 12, INK);
+  // Fundação de pedra na base do Silo
+  px(ctx, sX + 2, siloBaseY - 10, sW - 4, 8, '#64748b');
+  for (let bx = sX + 4; bx < sX + sW - 8; bx += 9) {
+    px(ctx, bx, siloBaseY - 9, 7, 5, '#94a3b8');
+  }
+
+  // Cúpula arredondada do Silo + Claraboia Solar
   const domeColor =
     barnLevel >= 5
       ? '#eab308'
@@ -1770,31 +1961,33 @@ export function drawShippingBin(
       ? '#dc2626'
       : barnLevel === 2
       ? '#b45309'
-      : '#78350f';
-  px(ctx, sX + 1, siloTop - 8, sW - 2, 8, domeColor);
-  px(ctx, sX + 14, siloTop - 11, 16, 4, INK);
-  px(ctx, sX + 16, siloTop - 10, 12, 3, '#fef08a'); // Claraboia de Sol
+      : '#8c3b14';
+  px(ctx, sX - 2, siloTop - 14, sW + 4, 16, INK);
+  px(ctx, sX, siloTop - 12, sW, 12, domeColor);
+  px(ctx, sX + 4, siloTop - 12, sW - 8, 4, shadeHex(domeColor, 1.22));
+  px(ctx, sX + 16, siloTop - 18, 18, 7, INK);
+  px(ctx, sX + 18, siloTop - 16, 14, 4, '#fef08a');
 
-  // Aros metálicos externos do Silo
-  for (let sy = siloTop + 10; sy < siloBaseY - 6; sy += 14) {
-    px(ctx, sX + 1, sy, sW - 2, 2, '#334155');
+  // Aros metálicos com rebites
+  for (let sy = siloTop + 12; sy < siloBaseY - 12; sy += 16) {
+    px(ctx, sX + 1, sy, sW - 2, 3, '#334155');
+    px(ctx, sX + 4, sy + 1, 2, 1, '#94a3b8');
+    px(ctx, sX + sW - 6, sy + 1, 2, 1, '#94a3b8');
   }
 
-  // CORTE FRONTAL / VISOR PANORÂMICO DO INTERIOR DO SILO (30px largura x siloWinH altura)
-  const winX = sX + 7;
-  const winW = 30;
-  const winY = siloTop + 6;
-  const winH = siloH - 12;
+  // Visor Panorâmico do Interior do Silo
+  const winX = sX + 8;
+  const winW = 34;
+  const winY = siloTop + 8;
+  const winH = siloH - 20;
   px(ctx, winX - 2, winY - 2, winW + 4, winH + 4, INK);
   px(ctx, winX - 1, winY - 1, winW + 2, winH + 2, '#475569');
   px(ctx, winX, winY, winW, winH, '#111827');
 
-  // Grade medidora de fundo dentro do Silo
-  for (let gy = winY + 8; gy < winY + winH - 2; gy += 8) {
+  for (let gy = winY + 10; gy < winY + winH - 2; gy += 10) {
     px(ctx, winX + 1, gy, winW - 2, 1, '#1e293b');
   }
 
-  // Calcula os itens reais que estão dentro do Silo e desenha cada camada e saquinho enchendo o Silo!
   const feedCount = inventory?.animal_feed || 0;
   const seedEntries: { id: CropId; count: number; color: string }[] = [];
   let seedsTotal = 0;
@@ -1811,26 +2004,23 @@ export function drawShippingBin(
   const siloTotal = feedCount + seedsTotal + fertCount;
   const safeSiloCap = Math.max(1, siloCapacity);
 
-  // Altura total preenchida em pixels dentro do visor do Silo
   const feedH = Math.round((feedCount / safeSiloCap) * winH);
   const seedsH = Math.round((seedsTotal / safeSiloCap) * winH);
   const fertH = Math.round((fertCount / safeSiloCap) * winH);
 
   let currentBottomY = winY + winH;
 
-  // Camada 1 (Base do Silo): Ração Nutritiva (Grãos dourados + sacos de ração)
   if (feedCount > 0 && feedH > 0) {
-    const h = Math.max(4, Math.min(currentBottomY - winY, feedH));
+    const h = Math.max(5, Math.min(currentBottomY - winY, feedH));
     const topY = currentBottomY - h;
     px(ctx, winX + 1, topY, winW - 2, h, '#ca8a04');
     px(ctx, winX + 1, topY, winW - 2, Math.min(2, h), '#fde047');
-    // Desenha mini-sacos de ração empilhados dentro da camada
-    const sackCount = Math.min(12, Math.ceil(feedCount / 2));
+    const sackCount = Math.min(16, Math.ceil(feedCount / 2));
     for (let i = 0; i < sackCount; i++) {
       const col = i % 4;
       const row = Math.floor(i / 4);
-      const sx = winX + 2 + col * 7;
-      const sy = currentBottomY - 5 - row * 5;
+      const sx = winX + 2 + col * 7.5;
+      const sy = currentBottomY - 6 - row * 6;
       if (sy >= topY) {
         px(ctx, sx, sy, 6, 4, '#78350f');
         px(ctx, sx + 1, sy + 1, 4, 2, '#facc15');
@@ -1839,26 +2029,21 @@ export function drawShippingBin(
     currentBottomY = topY;
   }
 
-  // Camada 2 (Meio do Silo): Saquinhos Coloridos de Sementes por tipo de planta!
   if (seedsTotal > 0 && currentBottomY > winY) {
-    const h = Math.max(5, Math.min(currentBottomY - winY, seedsH));
+    const h = Math.max(6, Math.min(currentBottomY - winY, seedsH));
     const topY = currentBottomY - h;
     px(ctx, winX + 1, topY, winW - 2, h, '#14532d');
     px(ctx, winX + 1, topY, winW - 2, 1, '#4ade80');
-
-    // Desenha cada saquinho de semente com a cor real da cultura guardada!
     const seedPouchColors: string[] = [];
     seedEntries.forEach((se) => {
       const pouches = Math.max(1, Math.min(8, Math.ceil(se.count / 2)));
-      for (let k = 0; k < pouches; k++) {
-        seedPouchColors.push(se.color);
-      }
+      for (let k = 0; k < pouches; k++) seedPouchColors.push(se.color);
     });
-    seedPouchColors.slice(0, 20).forEach((colHex, idx) => {
+    seedPouchColors.slice(0, 24).forEach((colHex, idx) => {
       const col = idx % 5;
       const row = Math.floor(idx / 5);
-      const pxX = winX + 2 + col * 5.5;
-      const pxY = currentBottomY - 5 - row * 5;
+      const pxX = winX + 2 + col * 6;
+      const pxY = currentBottomY - 6 - row * 5;
       if (pxY >= topY - 1) {
         px(ctx, pxX, pxY, 5, 4, INK);
         px(ctx, pxX + 1, pxY + 1, 3, 2, colHex);
@@ -1867,17 +2052,16 @@ export function drawShippingBin(
     currentBottomY = topY;
   }
 
-  // Camada 3 (Topo do estoque no Silo): Sacos de Adubo Super Safra brilhantes!
   if (fertCount > 0 && currentBottomY > winY) {
-    const h = Math.max(4, Math.min(currentBottomY - winY, fertH));
+    const h = Math.max(5, Math.min(currentBottomY - winY, fertH));
     const topY = currentBottomY - h;
     px(ctx, winX + 1, topY, winW - 2, h, '#9a3412');
-    const fertBags = Math.min(10, fertCount);
+    const fertBags = Math.min(12, fertCount);
     for (let i = 0; i < fertBags; i++) {
       const col = i % 4;
       const row = Math.floor(i / 4);
-      const fx = winX + 2 + col * 7;
-      const fy = currentBottomY - 5 - row * 4;
+      const fx = winX + 2 + col * 7.5;
+      const fy = currentBottomY - 6 - row * 5;
       if (fy >= winY) {
         px(ctx, fx, fy, 6, 4, INK);
         px(ctx, fx + 1, fy + 1, 4, 2, '#f97316');
@@ -1886,75 +2070,67 @@ export function drawShippingBin(
     }
   }
 
-  // Plaquinha superior do Silo com contador ao vivo (ex: SILO 21/35)
-  px(ctx, sX - 1, oy + H - 8, sW + 2, 10, INK);
-  px(
-    ctx,
-    sX,
-    oy + H - 7,
-    sW,
-    8,
-    clampedSilo >= 1 ? '#fecaca' : '#e0f2fe'
-  );
+  // Plaquinha do Silo
+  px(ctx, sX - 1, oy + H - 10, sW + 2, 11, INK);
+  px(ctx, sX, oy + H - 9, sW, 9, clampedSilo >= 1 ? '#fecaca' : '#e0f2fe');
   ctx.fillStyle = clampedSilo >= 1 ? '#991b1b' : '#0c4a6e';
   ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`SILO ${siloTotal}/${siloCapacity}`, sX + sW / 2, oy + H - 1);
+  ctx.fillText(`SILO ${siloTotal}/${siloCapacity}`, sX + sW / 2, oy + H - 2.5);
 
   // ==========================================================================
-  // 2. GRANDE CELEIRO ABERTO (Direita: ox + 56 até ox + 158, largura = 102px)
-  //    Possui 3 Prateleiras Abertas onde cada colheita, leite, ovo, queijo e
-  //    pão adicionado ao estoque aparece fisicamente enchendo o Celeiro no mapa!
+  // 2. GRANDE CELEIRO DE MADEIRA & TELHADO ESCALONADO (Direita: ox + 64 até ox + 188)
   // ==========================================================================
-  const bX = ox + 56;
-  const bW = 102;
-  const barnTop = barnLevel >= 4 ? oy + 12 : oy + 16;
-  const barnH = oy + H - 8 - barnTop;
+  const bX = ox + 64;
+  const bW = 124;
+  const barnTop = oy + 32;
+  const barnH = oy + H - 10 - barnTop;
 
-  // Paredes do Celeiro
-  px(ctx, bX, barnTop, bW, barnH, INK);
   const barnWallColor =
-    barnLevel >= 5
-      ? '#991b1b'
-      : barnLevel >= 3
-      ? '#b45309'
-      : '#c26d2d';
-  px(ctx, bX + 2, barnTop + 2, bW - 4, barnH - 4, barnWallColor);
-
-  // Telhado em Duas Águas do Celeiro
-  px(ctx, bX - 2, barnTop - 10, bW + 4, 12, INK);
+    barnLevel >= 5 ? '#991b1b' : barnLevel >= 3 ? '#b83227' : '#c26d2d';
   const barnRoofColor =
-    barnLevel >= 5
-      ? '#eab308'
-      : barnLevel >= 3
-      ? '#b91c1c'
-      : '#d97706';
-  px(ctx, bX, barnTop - 8, bW, 8, barnRoofColor);
-  for (let rx = bX + 4; rx < bX + bW - 6; rx += 10) {
-    px(ctx, rx, barnTop - 7, 6, 3, shadeHex(barnRoofColor, 1.22));
-  }
+    barnLevel >= 5 ? '#ca8a04' : barnLevel >= 3 ? '#991b1b' : '#b54624';
 
-  // Interior Aberto do Celeiro (3 Andares de Prateleiras Visíveis no Mapa: 90px x 54px)
-  const inX = bX + 6;
-  const inW = bW - 12; // 90px
-  const inY = barnTop + 5;
-  const inH = oy + H - 11 - inY;
+  // Paredes do Celeiro com tábuas verticais e fundação de pedra
+  px(ctx, bX, barnTop, bW, barnH, INK);
+  px(ctx, bX + 2, barnTop + 2, bW - 4, barnH - 4, barnWallColor);
+  for (let wx = bX + 8; wx < bX + bW - 6; wx += 8) {
+    px(ctx, wx, barnTop + 2, 2, barnH - 12, shadeHex(barnWallColor, 0.8));
+  }
+  // Fundação de pedra
+  px(ctx, bX + 2, oy + H - 18, bW - 4, 6, '#64748b');
+  // Pilares de madeira nos cantos
+  px(ctx, bX + 2, barnTop + 2, 5, barnH - 4, '#5c2d10');
+  px(ctx, bX + bW - 7, barnTop + 2, 5, barnH - 4, '#5c2d10');
+
+  // Grande Telhado Escalonado em Duas Águas (idêntico à qualidade da Casa!)
+  drawShingledRoof(ctx, bX - 4, oy + 6, bW + 8, 28, barnRoofColor);
+  // Frontão triangular de feno no topo do celeiro
+  px(ctx, bX + Math.floor(bW / 2) - 14, oy + 12, 28, 16, INK);
+  px(ctx, bX + Math.floor(bW / 2) - 12, oy + 14, 24, 12, '#2b1408');
+  px(ctx, bX + Math.floor(bW / 2) - 10, oy + 19, 20, 6, '#eab308');
+  px(ctx, bX + Math.floor(bW / 2) - 8, oy + 18, 16, 3, '#fef08a');
+
+  // Interior Aberto do Celeiro com 3 Andares de Prateleiras Visíveis no Mapa
+  const inX = bX + 10;
+  const inW = bW - 20; // 104px
+  const inY = barnTop + 6;
+  const inH = oy + H - 18 - inY;
   px(ctx, inX - 2, inY - 2, inW + 4, inH + 4, INK);
   px(ctx, inX, inY, inW, inH, '#261207');
 
-  // Vigas verticais de sustentação do Celeiro
-  px(ctx, inX + 28, inY, 2, inH, '#4e260e');
-  px(ctx, inX + 60, inY, 2, inH, '#4e260e');
+  // Vigas internas
+  px(ctx, inX + 34, inY, 2, inH, '#4e260e');
+  px(ctx, inX + 68, inY, 2, inH, '#4e260e');
 
-  // As 3 Prateleiras Horizontais (1º Andar = Base, 2º Andar = Meio, 3º Andar = Topo)
+  // 3 Prateleiras Horizontais
   const shelf3Y = inY + Math.floor(inH * 0.33);
   const shelf2Y = inY + Math.floor(inH * 0.66);
   const shelf1Y = inY + inH - 2;
-  px(ctx, inX, shelf3Y, inW, 2, '#8a5026');
-  px(ctx, inX, shelf2Y, inW, 2, '#8a5026');
-  px(ctx, inX, shelf1Y, inW, 2, '#8a5026');
+  px(ctx, inX, shelf3Y, inW, 2, '#9a5a2a');
+  px(ctx, inX, shelf2Y, inW, 2, '#9a5a2a');
+  px(ctx, inX, shelf1Y, inW, 2, '#9a5a2a');
 
-  // Distribuir os itens reais do inventory nas 3 prateleiras do Celeiro no mapa!
   const cropIds: ProductId[] = [
     'lettuce',
     'carrot',
@@ -1967,63 +2143,60 @@ export function drawShippingBin(
     'apple',
   ];
   const animalIds: ProductId[] = ['egg', 'milk', 'wool', 'truffle', 'honey'];
-  const artisanIds: ProductId[] = ['flour', 'cheese', 'butter', 'bread', 'honey_bread', 'strawberry_pie'];
+  const artisanIds: ProductId[] = [
+    'flour',
+    'cheese',
+    'butter',
+    'bread',
+    'honey_bread',
+    'strawberry_pie',
+  ];
 
-  // Montar fila de caixotes reais por andar (1 caixote a cada ~2-3 unidades para encher a prateleira conforme o estoque sobe)
   const buildShelfCrates = (ids: ProductId[], maxSlots: number): ProductId[] => {
     if (!inventory) return [];
     const list: ProductId[] = [];
     ids.forEach((id) => {
       const qty = inventory[id] || 0;
       if (qty > 0) {
-        // Garante pelo menos 1 caixote visível para cada produto que você tem em estoque, e mais caixotes conforme a quantidade aumenta!
-        const boxes = Math.max(1, Math.ceil(qty / Math.max(1, Math.ceil(barnCapacity / 24))));
-        for (let i = 0; i < boxes; i++) {
-          list.push(id);
-        }
+        const boxes = Math.max(1, Math.ceil(qty / Math.max(1, Math.ceil(barnCapacity / 26))));
+        for (let i = 0; i < boxes; i++) list.push(id);
       }
     });
     return list.slice(0, maxSlots);
   };
 
-  const shelf1Crates = buildShelfCrates(cropIds, 9);
-  const shelf2Crates = buildShelfCrates(animalIds, 9);
-  const shelf3Crates = buildShelfCrates(artisanIds, 9);
+  const shelf1Crates = buildShelfCrates(cropIds, 10);
+  const shelf2Crates = buildShelfCrates(animalIds, 10);
+  const shelf3Crates = buildShelfCrates(artisanIds, 10);
 
-  // Desenhar 1º Andar (Base): Hortaliças, Frutas e Grãos colhidos
   shelf1Crates.forEach((prodId, idx) => {
-    drawMiniBarnProductOnMap(ctx, inX + 2 + idx * 9.6, shelf1Y - 10, prodId);
+    drawMiniBarnProductOnMap(ctx, inX + 2 + idx * 10, shelf1Y - 10, prodId);
   });
-
-  // Desenhar 2º Andar (Meio): Ovos, Leite, Lã e Trufas
   shelf2Crates.forEach((prodId, idx) => {
-    drawMiniBarnProductOnMap(ctx, inX + 2 + idx * 9.6, shelf2Y - 10, prodId);
+    drawMiniBarnProductOnMap(ctx, inX + 2 + idx * 10, shelf2Y - 10, prodId);
   });
-
-  // Desenhar 3º Andar (Topo): Farinha, Queijos, Manteiga, Pães e Tortas
   shelf3Crates.forEach((prodId, idx) => {
-    drawMiniBarnProductOnMap(ctx, inX + 2 + idx * 9.6, shelf3Y - 10, prodId);
+    drawMiniBarnProductOnMap(ctx, inX + 2 + idx * 10, shelf3Y - 10, prodId);
   });
 
-  // Caso o jogador tenha muitas colheitas e os andares superiores estejam livres, empilha caixotes excedentes nas prateleiras livres!
-  if (clampedBarn > 0.45 && shelf2Crates.length < 9 && shelf1Crates.length > 0) {
-    const extraCount = Math.min(9 - shelf2Crates.length, Math.floor((clampedBarn - 0.35) * 12));
+  if (clampedBarn > 0.45 && shelf2Crates.length < 10 && shelf1Crates.length > 0) {
+    const extraCount = Math.min(10 - shelf2Crates.length, Math.floor((clampedBarn - 0.35) * 14));
     for (let i = 0; i < extraCount; i++) {
       const slotIdx = shelf2Crates.length + i;
       const pId = shelf1Crates[i % shelf1Crates.length];
-      drawMiniBarnProductOnMap(ctx, inX + 2 + slotIdx * 9.6, shelf2Y - 10, pId);
+      drawMiniBarnProductOnMap(ctx, inX + 2 + slotIdx * 10, shelf2Y - 10, pId);
     }
   }
 
-  // Plaquinha Superior do Celeiro com Nível (NV.X/5) e Contador de Ocupação
+  // Plaquinha Superior do Celeiro
   const barnTotal = Math.round(clampedBarn * barnCapacity);
-  px(ctx, bX + 6, barnTop - 21, bW - 12, 11, INK);
+  px(ctx, bX + 8, oy - 6, bW - 16, 12, INK);
   px(
     ctx,
-    bX + 7,
-    barnTop - 20,
-    bW - 14,
-    9,
+    bX + 9,
+    oy - 5,
+    bW - 18,
+    10,
     clampedBarn >= 1 ? '#fecaca' : barnLevel >= 5 ? '#fde047' : '#fef3c7'
   );
   ctx.fillStyle = clampedBarn >= 1 ? '#991b1b' : '#4e2a12';
@@ -2032,18 +2205,18 @@ export function drawShippingBin(
   ctx.fillText(
     `CELEIRO NV.${barnLevel}/5 · ${barnTotal}/${barnCapacity}`,
     bX + bW / 2,
-    barnTop - 13
+    oy + 2.5
   );
 
-  // Barra inferior de ocupação do Celeiro
-  px(ctx, bX + 4, oy + H - 7, bW - 8, 6, INK);
-  const barnBarW = Math.min(bW - 12, Math.round(clampedBarn * (bW - 12)));
+  // Barra inferior de ocupação
+  px(ctx, bX + 6, oy + H - 9, bW - 12, 7, INK);
+  const barnBarW = Math.min(bW - 16, Math.round(clampedBarn * (bW - 16)));
   px(
     ctx,
-    bX + 6,
-    oy + H - 6,
+    bX + 8,
+    oy + H - 7,
     barnBarW,
-    4,
+    3,
     clampedBarn >= 0.9 ? '#ef4444' : clampedBarn >= 0.65 ? '#f59e0b' : '#22c55e'
   );
 }
@@ -2051,50 +2224,147 @@ export function drawShippingBin(
 export function drawStoneWell(ctx: CanvasRenderingContext2D, tx: number, ty: number) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  px(ctx, ox + 4, oy + 52, 56, 10, 'rgba(20, 12, 8, 0.28)');
-  px(ctx, ox + 4, oy + 28, 56, 32, INK);
-  px(ctx, ox + 6, oy + 30, 52, 28, '#64748b');
-  for (let py = 32; py < 56; py += 7) {
-    for (let pxX = 8; pxX < 52; pxX += 11) {
+  const W = 3 * TILE_PX; // 96px
+  const H = 3 * TILE_PX; // 96px
+
+  // Praçinha circular de pedras em volta do poço
+  px(ctx, ox + 6, oy + H - 22, W - 12, 16, 'rgba(20, 12, 8, 0.24)');
+  const stones = [
+    { x: 10, y: 74, w: 14, h: 8 },
+    { x: 28, y: 78, w: 16, h: 8 },
+    { x: 48, y: 79, w: 16, h: 8 },
+    { x: 68, y: 74, w: 16, h: 8 },
+  ];
+  stones.forEach((s) => {
+    px(ctx, ox + s.x, oy + s.y, s.w, s.h, INK);
+    px(ctx, ox + s.x + 1, oy + s.y + 1, s.w - 2, s.h - 2, '#94a3b8');
+    px(ctx, ox + s.x + 2, oy + s.y + 1, s.w - 5, 2, '#cbd5e1');
+  });
+
+  // Base cilíndrica de alvenaria de pedra do Poço
+  px(ctx, ox + 16, oy + 44, 64, 38, INK);
+  px(ctx, ox + 18, oy + 46, 60, 34, '#64748b');
+  for (let py = 48; py < 76; py += 7) {
+    for (let pxX = 20; pxX < 70; pxX += 11) {
       const shift = py % 14 === 0 ? 4 : 0;
-      px(ctx, ox + pxX + shift, oy + py, 8, 5, '#94a3b8');
-      px(ctx, ox + pxX + shift, oy + py, 6, 2, '#cbd5e1');
+      px(ctx, ox + pxX + shift, oy + py, 9, 5, '#94a3b8');
+      px(ctx, ox + pxX + shift, oy + py, 7, 2, '#cbd5e1');
     }
   }
-  px(ctx, ox + 12, oy + 32, 40, 10, INK);
-  px(ctx, ox + 14, oy + 34, 36, 6, '#0284c7');
-  px(ctx, ox + 18, oy + 35, 24, 3, '#7dd3fc');
-  px(ctx, ox + 8, oy + 12, 8, 22, INK);
-  px(ctx, ox + 10, oy + 14, 4, 18, '#9c5a24');
-  px(ctx, ox + 48, oy + 12, 8, 22, INK);
-  px(ctx, ox + 50, oy + 14, 4, 18, '#9c5a24');
-  px(ctx, ox + 30, oy + 18, 4, 16, '#eab308');
-  px(ctx, ox + 2, oy, 60, 20, INK);
-  px(ctx, ox + 4, oy + 2, 56, 16, '#b54624');
-  for (let rx = 8; rx < 56; rx += 8) {
-    px(ctx, ox + rx, oy + 4, 5, 12, '#de663a');
-  }
+  // Musgo e florzinha na base da pedra
+  px(ctx, ox + 20, oy + 72, 8, 4, '#22c55e');
+  px(ctx, ox + 68, oy + 70, 6, 5, '#16a34a');
+  px(ctx, ox + 70, oy + 68, 3, 3, '#facc15');
+
+  // Espelho d'água cristalino no topo da borda
+  px(ctx, ox + 24, oy + 48, 48, 12, INK);
+  px(ctx, ox + 26, oy + 50, 44, 8, '#0284c7');
+  px(ctx, ox + 30, oy + 51, 32, 3, '#7dd3fc');
+  px(ctx, ox + 36, oy + 55, 16, 2, '#38bdf8');
+
+  // Pilares de madeira sustentando o telhado do poço
+  px(ctx, ox + 20, oy + 20, 8, 32, INK);
+  px(ctx, ox + 22, oy + 22, 4, 28, '#8c5024');
+  px(ctx, ox + 22, oy + 22, 2, 28, '#c77f3c');
+  px(ctx, ox + 68, oy + 20, 8, 32, INK);
+  px(ctx, ox + 70, oy + 22, 4, 28, '#8c5024');
+  px(ctx, ox + 70, oy + 22, 2, 28, '#c77f3c');
+
+  // Eixo da manivela, corda e balde pendurado
+  px(ctx, ox + 26, oy + 30, 44, 5, INK);
+  px(ctx, ox + 28, oy + 31, 40, 3, '#9a5824');
+  px(ctx, ox + 74, oy + 29, 7, 3, '#475569');
+  px(ctx, ox + 79, oy + 29, 3, 8, '#475569');
+  px(ctx, ox + 46, oy + 30, 5, 18, '#eab308'); // corda
+  // Baldinho de madeira
+  px(ctx, ox + 42, oy + 42, 13, 11, INK);
+  px(ctx, ox + 44, oy + 44, 9, 7, '#a16207');
+  px(ctx, ox + 44, oy + 47, 9, 2, '#475569');
+
+  // Telhadinho de telhas escalonadas
+  drawShingledRoof(ctx, ox + 10, oy + 4, 76, 22, '#b54624');
 }
 
 export function drawMarketStall(ctx: CanvasRenderingContext2D, tx: number, ty: number) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  px(ctx, ox + 4, oy + 52, 88, 10, 'rgba(20, 12, 8, 0.28)');
-  px(ctx, ox + 4, oy + 32, 88, 28, INK);
-  px(ctx, ox + 6, oy + 34, 84, 24, '#b87232');
-  px(ctx, ox + 12, oy + 26, 22, 14, INK);
-  px(ctx, ox + 14, oy + 28, 18, 10, '#ef4444');
-  px(ctx, ox + 36, oy + 26, 24, 14, INK);
-  px(ctx, ox + 38, oy + 28, 20, 10, '#22c55e');
-  px(ctx, ox + 62, oy + 26, 22, 14, INK);
-  px(ctx, ox + 64, oy + 28, 18, 10, '#facc15');
-  px(ctx, ox + 6, oy + 12, 8, 22, INK);
-  px(ctx, ox + 82, oy + 12, 8, 22, INK);
-  px(ctx, ox + 2, oy, 92, 24, INK);
-  for (let x = 4; x < 90; x += 16) {
-    px(ctx, ox + x, oy + 2, 8, 20, '#dc2626');
-    px(ctx, ox + x + 8, oy + 2, 8, 20, '#fef3c7');
+  const W = 4 * TILE_PX; // 128px
+  const H = 4 * TILE_PX; // 128px
+
+  // Sombra da loja/empório
+  px(ctx, ox + 6, oy + H - 14, W - 12, 12, 'rgba(20, 12, 8, 0.28)');
+
+  // Estrutura de madeira e pedra do Empório Rural
+  px(ctx, ox + 8, oy + 36, W - 16, H - 46, INK);
+  px(ctx, ox + 10, oy + 38, W - 20, H - 50, '#e6cc9c');
+  // Tábuas verticais sutis
+  for (let wx = ox + 18; wx < ox + W - 14; wx += 10) {
+    px(ctx, wx, oy + 38, 2, H - 58, '#d4b57e');
   }
+  // Fundação de pedra
+  px(ctx, ox + 10, oy + H - 20, W - 20, 8, '#64748b');
+  for (let bx = ox + 12; bx < ox + W - 18; bx += 10) {
+    px(ctx, bx, oy + H - 19, 8, 5, '#94a3b8');
+  }
+
+  // Telhado escalonado superior (estilo Casa da Fazenda)
+  drawShingledRoof(ctx, ox + 4, oy + 6, W - 8, 30, '#991b1b');
+
+  // Placa de madeira "EMPÓRIO" no frontão do telhado
+  px(ctx, ox + 32, oy + 14, 64, 14, INK);
+  px(ctx, ox + 34, oy + 16, 60, 10, '#fef3c7');
+  ctx.fillStyle = '#4e2a12';
+  ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('EMPÓRIO VALE', ox + W / 2, oy + 23.5);
+
+  // Interior da vitrine atrás do balcão
+  px(ctx, ox + 16, oy + 44, W - 32, 34, INK);
+  px(ctx, ox + 18, oy + 46, W - 36, 30, '#3d1e0c');
+  // Prateleira com potes de mel e sacos de grãos ao fundo
+  px(ctx, ox + 20, oy + 58, W - 40, 3, '#8c5024');
+  px(ctx, ox + 24, oy + 50, 7, 8, '#f59e0b');
+  px(ctx, ox + 34, oy + 50, 7, 8, '#ef4444');
+  px(ctx, ox + 44, oy + 51, 8, 7, '#facc15');
+  px(ctx, ox + 78, oy + 50, 8, 8, '#fef3c7');
+  px(ctx, ox + 90, oy + 50, 8, 8, '#22c55e');
+
+  // Toldo listrado vermelho e creme sobre o balcão
+  px(ctx, ox + 10, oy + 34, W - 20, 18, INK);
+  for (let sx = ox + 12; sx < ox + W - 14; sx += 16) {
+    px(ctx, sx, oy + 36, 8, 13, '#dc2626');
+    px(ctx, sx, oy + 36, 8, 3, '#ef4444');
+    px(ctx, sx + 8, oy + 36, 8, 13, '#fef3c7');
+    px(ctx, sx + 1, oy + 49, 6, 3, '#991b1b');
+    px(ctx, sx + 9, oy + 49, 6, 3, '#e2c993');
+  }
+
+  // Balcão principal de madeira com caixotes cheios de frutas e verduras
+  px(ctx, ox + 12, oy + 76, W - 24, 34, INK);
+  px(ctx, ox + 14, oy + 78, W - 28, 30, '#a86327');
+  px(ctx, ox + 14, oy + 78, W - 28, 5, '#deb06d');
+  for (let bx = ox + 24; bx < ox + W - 20; bx += 14) {
+    px(ctx, bx, oy + 83, 2, 24, '#6e3a14');
+  }
+
+  // 4 Caixotes coloridos expostos sobre o balcão
+  const crates = [
+    { x: ox + 16, c: '#ef4444', hi: '#fca5a5' }, // Maçãs / Tomates
+    { x: ox + 40, c: '#22c55e', hi: '#86efac' }, // Alfaces
+    { x: ox + 64, c: '#facc15', hi: '#fef08a' }, // Milho / Queijos
+    { x: ox + 88, c: '#fb923c', hi: '#fed7aa' }, // Cenouras / Abóboras
+  ];
+  crates.forEach((cr) => {
+    px(ctx, cr.x, oy + 66, 22, 16, INK);
+    px(ctx, cr.x + 2, oy + 72, 18, 8, '#7c431b');
+    px(ctx, cr.x + 2, oy + 68, 18, 6, cr.c);
+    px(ctx, cr.x + 4, oy + 68, 5, 3, cr.hi);
+    px(ctx, cr.x + 12, oy + 69, 5, 3, cr.hi);
+  });
+
+  // Lanterna quente pendurada à direita
+  px(ctx, ox + W - 14, oy + 52, 7, 10, INK);
+  px(ctx, ox + W - 13, oy + 54, 5, 6, '#fde047');
 }
 
 export function drawTractorGarage(
@@ -2105,22 +2375,66 @@ export function drawTractorGarage(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  px(ctx, ox + 2, oy + 84, 92, 10, 'rgba(20, 12, 8, 0.28)');
-  px(ctx, ox + 2, oy + 26, 92, 62, INK);
-  px(ctx, ox + 4, oy + 28, 88, 58, '#9a5824');
-  px(ctx, ox + 14, oy + 36, 68, 50, INK);
-  px(ctx, ox + 16, oy + 38, 64, 48, '#241207');
-  px(ctx, ox, oy + 2, 96, 28, INK);
-  px(ctx, ox + 2, oy + 4, 92, 24, '#64748b');
-  for (let rx = 6; rx < 90; rx += 10) {
-    px(ctx, ox + rx, oy + 6, 4, 20, '#94a3b8');
+  const W = 4 * TILE_PX; // 128px
+  const H = 4 * TILE_PX; // 128px
+
+  // Sombra da garagem
+  px(ctx, ox + 4, oy + H - 14, W - 8, 12, 'rgba(20, 12, 8, 0.30)');
+
+  // Corpo principal em tábuas de madeira rústica com fundação de pedra
+  px(ctx, ox + 6, oy + 36, W - 12, H - 46, INK);
+  px(ctx, ox + 8, oy + 38, W - 16, H - 50, '#9c5a24');
+  for (let wx = ox + 16; wx < ox + W - 12; wx += 9) {
+    px(ctx, wx, oy + 38, 2, H - 58, '#7a4217');
+  }
+  // Fundação de pedra
+  px(ctx, ox + 8, oy + H - 20, W - 16, 8, '#64748b');
+  for (let bx = ox + 10; bx < ox + W - 16; bx += 10) {
+    px(ctx, bx, oy + H - 19, 8, 5, '#94a3b8');
   }
 
+  // Telhado escalonado de ardósia metálica + sótão de ferramentas
+  drawShingledRoof(ctx, ox + 2, oy + 6, W - 4, 32, '#475569');
+  // Janelinha redonda/quadrada do sótão
+  px(ctx, ox + 52, oy + 14, 24, 14, INK);
+  px(ctx, ox + 54, oy + 16, 20, 10, '#0f172a');
+  px(ctx, ox + 55, oy + 17, 8, 8, '#38bdf8');
+  px(ctx, ox + 65, oy + 17, 8, 8, '#38bdf8');
+
+  // Vão grande da Garagem com portas duplas abertas nas laterais
+  px(ctx, ox + 20, oy + 46, W - 40, H - 56, INK);
+  px(ctx, ox + 22, oy + 48, W - 44, H - 60, '#1f1007');
+  // Piso de concreto/pedra interno
+  px(ctx, ox + 22, oy + H - 26, W - 44, 14, '#475569');
+
+  // Portas de madeira abertas com dobradiças de ferro
+  px(ctx, ox + 10, oy + 48, 10, H - 60, INK);
+  px(ctx, ox + 12, oy + 50, 6, H - 64, '#b86f30');
+  px(ctx, ox + 12, oy + 58, 6, 3, '#334155');
+  px(ctx, ox + 12, oy + H - 30, 6, 3, '#334155');
+
+  px(ctx, ox + W - 20, oy + 48, 10, H - 60, INK);
+  px(ctx, ox + W - 18, oy + 50, 6, H - 64, '#b86f30');
+  px(ctx, ox + W - 18, oy + 58, 6, 3, '#334155');
+  px(ctx, ox + W - 18, oy + H - 30, 6, 3, '#334155');
+
+  // Galão vermelho de combustível e barril de óleo no canto
+  px(ctx, ox + 26, oy + H - 34, 10, 13, INK);
+  px(ctx, ox + 27, oy + H - 33, 8, 11, '#dc2626');
+  px(ctx, ox + 29, oy + H - 35, 4, 2, '#facc15');
+
   if (tractorLevel > 0) {
-    drawPixelTractor(ctx, ox + 22, oy + 47, 1);
+    drawPixelTractor(ctx, ox + 40, oy + 64, 1);
   } else {
-    px(ctx, ox + 30, oy + 54, 36, 18, INK);
-    px(ctx, ox + 32, oy + 56, 32, 14, '#f6dfad');
+    px(ctx, ox + 36, oy + 68, 56, 22, INK);
+    px(ctx, ox + 38, oy + 70, 52, 18, '#fef3c7');
+    ctx.fillStyle = '#4e2a12';
+    ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('GARAGEM', ox + W / 2, oy + 78);
+    ctx.fillStyle = '#9a3412';
+    ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
+    ctx.fillText('TRATOR', ox + W / 2, oy + 85);
   }
 }
 
@@ -2133,105 +2447,295 @@ export function drawArtisanBuilding(
   isWorking: boolean,
   hasReady: boolean,
   timeSec: number,
-  progress = 0
+  progress = 0,
+  w?: number,
+  h?: number
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  // Vibração viva quando a máquina está em produção!
-  const workBounce = isWorking ? Math.floor(Math.sin(timeSec * 16) * 1.5) : 0;
+  const tileW = w || 4;
+  const tileH = h || (type === 'windmill' ? 5 : 4);
+  const W = tileW * TILE_PX;
+  const H = tileH * TILE_PX;
+
+  // Vibração viva quando a máquina está em produção
+  const workBounce = isWorking ? Math.floor(Math.sin(timeSec * 16) * 1.2) : 0;
 
   if (!unlocked) {
-    px(ctx, ox + 4, oy + 8, 56, 48, INK);
-    px(ctx, ox + 6, oy + 10, 52, 44, '#c78c3a');
-    px(ctx, ox + 18, oy + 22, 28, 20, INK);
-    px(ctx, ox + 20, oy + 24, 24, 16, '#f6dfad');
-    ctx.fillStyle = '#4e2a12';
-    ctx.font = 'bold 7px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('CONSTRUIR', ox + 32, oy + 35);
+    const label =
+      type === 'windmill' ? 'MOINHO' : type === 'dairy' ? 'QUEIJARIA' : 'PADARIA';
+    const accent =
+      type === 'windmill' ? '#dc2626' : type === 'dairy' ? '#0284c7' : '#ea580c';
+    drawConstructionPlotSite(ctx, ox, oy, W, H, label, accent, 'building');
     return;
   }
 
   if (type === 'windmill') {
-    px(ctx, ox + 8, oy + 84, 48, 10, 'rgba(20, 12, 8, 0.28)');
-    px(ctx, ox + 10, oy + 24 + workBounce, 44, 64 - workBounce, INK);
-    px(ctx, ox + 12, oy + 26 + workBounce, 40, 60 - workBounce, '#e8d5b0');
-    px(ctx, ox + 14, oy + 26 + workBounce, 12, 60 - workBounce, '#f7ebd2');
-    px(ctx, ox + 22, oy + 64, 20, 22, INK);
-    px(ctx, ox + 24, oy + 66, 16, 20, '#6e3a14');
-    px(ctx, ox + 8, oy + 4 + workBounce, 48, 22, INK);
-    px(ctx, ox + 10, oy + 6 + workBounce, 44, 18, '#dc2626');
+    // =========================================================================
+    // MOINHO DE VENTO 32-BIT (4x5 tiles = 128x160 px): Torre de pedra e enxaimel,
+    // cúpula de telhas vermelhas, sacos de farinha e 4 pás de madeira/lona giratórias!
+    // =========================================================================
+    px(ctx, ox + 12, oy + H - 16, W - 24, 14, 'rgba(20, 12, 8, 0.30)');
 
-    // Partículas de farinha/grãos voando quando o moinho está moendo!
-    if (isWorking) {
-      const pShift = Math.floor((timeSec * 20) % 14);
-      px(ctx, ox + 14 - pShift, oy + 52, 3, 3, '#fef3c7');
-      px(ctx, ox + 48 + pShift, oy + 48, 3, 3, '#fde047');
-      px(ctx, ox + 28, oy + 72 - (pShift % 8), 2, 2, '#ffffff');
-    }
-
-    ctx.save();
-    ctx.translate(ox + 32, oy + 34 + workBounce);
-    ctx.rotate(isWorking ? timeSec * 4.2 : timeSec * 0.45);
-    px(ctx, -30, -4, 60, 8, INK);
-    px(ctx, -4, -30, 8, 60, INK);
-    px(ctx, -28, -2, 56, 4, isWorking ? '#fde047' : '#fef3c7');
-    px(ctx, -2, -28, 4, 56, isWorking ? '#fde047' : '#fef3c7');
-    ctx.restore();
-  } else if (type === 'dairy') {
-    px(ctx, ox + 4, oy + 52, 56, 10, 'rgba(20, 12, 8, 0.28)');
-    px(ctx, ox + 4, oy + 20 + workBounce, 56, 38 - workBounce, INK);
-    px(ctx, ox + 6, oy + 22 + workBounce, 52, 34 - workBounce, '#fef3c7');
-    px(ctx, ox + 2, oy + 4 + workBounce, 60, 20, INK);
-    px(ctx, ox + 4, oy + 6 + workBounce, 56, 16, '#0284c7');
-    px(ctx, ox + 20, oy + 32 + workBounce, 24, 16, INK);
-    px(ctx, ox + 22, oy + 34 + workBounce, 20, 12, '#facc15');
-    if (isWorking) {
-      // Batedor girando e bolhas de leite/queijo subindo!
-      const bub = Math.floor((timeSec * 16) % 14);
-      px(ctx, ox + 14, oy + 14 - bub, 4, 4, '#ffffff');
-      px(ctx, ox + 46, oy + 18 - (bub % 10), 3, 3, '#fef08a');
-      px(ctx, ox + 28 + Math.floor(Math.sin(timeSec * 15) * 4), oy + 37, 4, 6, '#ca8a04');
-    }
-  } else {
-    px(ctx, ox + 4, oy + 52, 56, 10, 'rgba(20, 12, 8, 0.28)');
-    px(ctx, ox + 42, oy + workBounce, 12, 16, INK);
-    px(ctx, ox + 44, oy + 2 + workBounce, 8, 14, '#9a3412');
-    // Fumaça quentinha saindo da chaminé da Padaria quando está assando!
-    if (isWorking) {
-      for (let s = 0; s < 3; s++) {
-        const smokeRise = ((timeSec * 18 + s * 7) % 20);
-        const smokeX = ox + 44 + Math.sin(timeSec * 4 + s) * 4;
-        const smokeY = oy - 4 - smokeRise;
-        const sz = 4 + Math.floor(smokeRise / 6);
-        px(ctx, smokeX, smokeY, sz, sz, s % 2 === 0 ? 'rgba(248, 250, 252, 0.85)' : 'rgba(203, 213, 225, 0.75)');
+    // Base octogonal de pedra cortada
+    px(ctx, ox + 18, oy + H - 56, W - 36, 46, INK);
+    px(ctx, ox + 20, oy + H - 54, W - 40, 42, '#64748b');
+    for (let sy = oy + H - 52; sy < oy + H - 16; sy += 8) {
+      for (let sx = ox + 22; sx < ox + W - 28; sx += 12) {
+        const shift = ((sy - oy) % 16 === 0) ? 4 : 0;
+        px(ctx, sx + shift, sy, 10, 6, '#94a3b8');
+        px(ctx, sx + shift, sy, 8, 2, '#cbd5e1');
       }
     }
-    px(ctx, ox + 4, oy + 20 + workBounce, 56, 38 - workBounce, INK);
-    px(ctx, ox + 6, oy + 22 + workBounce, 52, 34 - workBounce, '#fed7aa');
-    px(ctx, ox + 2, oy + 4 + workBounce, 60, 20, INK);
-    px(ctx, ox + 4, oy + 6 + workBounce, 56, 16, '#dc2626');
-    px(ctx, ox + 18, oy + 32, 28, 24, INK);
-    px(ctx, ox + 22, oy + 38, 20, 16, isWorking ? '#f97316' : '#6e280d');
+
+    // Corpo afunilado da Torre em reboco creme + vigas de carvalho (enxaimel)
+    px(ctx, ox + 26, oy + 46 + workBounce, W - 52, H - 98 - workBounce, INK);
+    px(ctx, ox + 28, oy + 48 + workBounce, W - 56, H - 102 - workBounce, '#efe2c6');
+    // Iluminação lateral esquerda e sombra direita para volume 3D
+    px(ctx, ox + 28, oy + 48 + workBounce, 16, H - 102 - workBounce, '#faf2df');
+    px(ctx, ox + W - 40, oy + 48 + workBounce, 12, H - 102 - workBounce, '#d9c49e');
+
+    // Vigas de madeira horizontais e verticais (enxaimel rural)
+    px(ctx, ox + 28, oy + 76 + workBounce, W - 56, 4, '#6e3a14');
+    px(ctx, ox + 28, oy + H - 58, W - 56, 4, '#6e3a14');
+    px(ctx, ox + 40, oy + 48 + workBounce, 3, H - 104 - workBounce, '#7c431b');
+    px(ctx, ox + W - 43, oy + 48 + workBounce, 3, H - 104 - workBounce, '#7c431b');
+
+    // Varanda circular de madeira na altura média
+    px(ctx, ox + 16, oy + H - 62, W - 32, 8, INK);
+    px(ctx, ox + 18, oy + H - 60, W - 36, 4, '#b86f30');
+    for (let rx = ox + 22; rx < ox + W - 22; rx += 8) {
+      px(ctx, rx, oy + H - 67, 3, 7, '#5c2d10');
+    }
+    px(ctx, ox + 18, oy + H - 69, W - 36, 3, '#8c5024');
+
+    // Janela em arco no segundo andar
+    drawDetailedWindow(ctx, ox + 54, oy + 82 + workBounce, 20, 16, '#b91c1c', isWorking, false);
+
+    // Porta pesada em arco de carvalho com degrau de pedra
+    px(ctx, ox + 48, oy + H - 46, 32, 36, INK);
+    px(ctx, ox + 50, oy + H - 44, 28, 34, '#6e3a14');
+    for (let dx = ox + 54; dx < ox + 76; dx += 6) {
+      px(ctx, dx, oy + H - 44, 2, 34, '#4e260e');
+    }
+    px(ctx, ox + 50, oy + H - 44, 28, 4, '#9c5a24'); // arco superior
+    px(ctx, ox + 71, oy + H - 28, 4, 4, '#facc15'); // maçaneta de latão
+    px(ctx, ox + 44, oy + H - 12, 40, 6, '#94a3b8'); // degrau
+
+    // Sacos de farinha e feixes de trigo empilhados à esquerda e direita da porta
+    px(ctx, ox + 16, oy + H - 26, 16, 16, INK);
+    px(ctx, ox + 18, oy + H - 24, 12, 12, '#fef3c7');
+    px(ctx, ox + 18, oy + H - 19, 12, 2, '#dc2626');
+    px(ctx, ox + 28, oy + H - 22, 14, 12, INK);
+    px(ctx, ox + 30, oy + H - 20, 10, 8, '#f5e4bc');
+
+    px(ctx, ox + W - 36, oy + H - 28, 16, 18, INK);
+    px(ctx, ox + W - 34, oy + H - 26, 12, 14, '#eab308');
+    px(ctx, ox + W - 34, oy + H - 20, 12, 2, '#9a3412');
+
+    // Cúpula cônica de telhas vermelhas escalonadas + cata-vento no topo
+    drawShingledRoof(ctx, ox + 20, oy + 20 + workBounce, W - 40, 28, '#c82323');
+    px(ctx, ox + 32, oy + 12 + workBounce, W - 64, 10, INK);
+    px(ctx, ox + 34, oy + 14 + workBounce, W - 68, 6, '#ef4444');
+    // Cata-vento no ápice
+    px(ctx, ox + 63, oy + 2 + workBounce, 2, 12, '#334155');
+    px(ctx, ox + 58, oy + 5 + workBounce, 12, 2, '#facc15');
+
+    // Partículas de farinha quando moendo
     if (isWorking) {
-      const flicker = Math.floor(timeSec * 14) % 2 === 0 ? 2 : 0;
-      px(ctx, ox + 25, oy + 41 - flicker, 14, 9 + flicker, '#fef08a');
-      px(ctx, ox + 28, oy + 43, 8, 5, '#ffffff');
+      const pShift = Math.floor((timeSec * 22) % 18);
+      px(ctx, ox + 22 - pShift, oy + 86, 3, 3, '#fef3c7');
+      px(ctx, ox + W - 24 + pShift, oy + 78, 3, 3, '#fde047');
+      px(ctx, ox + 60, oy + H - 30 - (pShift % 10), 3, 3, '#ffffff');
+    }
+
+    // GRANDES PÁS DE MADEIRA E LONA TRELIÇADA GIRANDO SUAVEMENTE!
+    ctx.save();
+    ctx.translate(ox + W / 2, oy + 52 + workBounce);
+    ctx.rotate(isWorking ? timeSec * 3.2 : timeSec * 0.42);
+
+    for (let arm = 0; arm < 4; arm++) {
+      ctx.save();
+      ctx.rotate((arm * Math.PI) / 2);
+      // Longarina principal de carvalho
+      px(ctx, -3, -52, 6, 52, INK);
+      px(ctx, -2, -51, 4, 50, '#7c431b');
+      px(ctx, -1, -51, 2, 50, '#b86f30');
+      // Tela / Lona treliçada ao lado da longarina
+      px(ctx, 3, -50, 14, 38, INK);
+      px(ctx, 4, -49, 12, 36, isWorking ? '#fef9c3' : '#f5ebd6');
+      // Travessas horizontais da treliça da vela
+      for (let ry = -44; ry <= -18; ry += 7) {
+        px(ctx, 3, ry, 14, 2, '#9c5a24');
+      }
+      px(ctx, 9, -49, 2, 36, '#b86f30');
+      ctx.restore();
+    }
+    // Cubo central reforçado de ferro
+    px(ctx, -8, -8, 16, 16, INK);
+    px(ctx, -6, -6, 12, 12, '#7c431b');
+    px(ctx, -3, -3, 6, 6, '#facc15');
+    ctx.restore();
+  } else if (type === 'dairy') {
+    // =========================================================================
+    // QUEIJARIA ARTESANAL 32-BIT (4x4 tiles = 128x128 px): Chalé creme e pedra,
+    // telhado azul-ardósia escalonado, latões de leite e prateleira de queijos!
+    // =========================================================================
+    px(ctx, ox + 6, oy + H - 14, W - 12, 12, 'rgba(20, 12, 8, 0.28)');
+
+    // Chaminé de pedra soltando vapor quando produzindo
+    px(ctx, ox + 20, oy + 4 + workBounce, 16, 26, INK);
+    px(ctx, ox + 22, oy + 6 + workBounce, 12, 22, '#64748b');
+    px(ctx, ox + 24, oy + 8 + workBounce, 8, 5, '#94a3b8');
+    if (isWorking) {
+      for (let s = 0; s < 3; s++) {
+        const rise = (timeSec * 16 + s * 7) % 20;
+        const sx = ox + 24 + Math.sin(timeSec * 4 + s) * 3;
+        px(ctx, sx, oy - 2 - rise, 5, 5, 'rgba(255, 255, 255, 0.85)');
+      }
+    }
+
+    // Corpo principal do chalé (reboco creme + fundação de pedra + vigas)
+    px(ctx, ox + 8, oy + 42 + workBounce, W - 16, H - 52 - workBounce, INK);
+    px(ctx, ox + 10, oy + 44 + workBounce, W - 20, H - 56 - workBounce, '#faf0d7');
+    px(ctx, ox + 10, oy + 44 + workBounce, 14, H - 56 - workBounce, '#fff8e8');
+    // Vigas de madeira nos cantos
+    px(ctx, ox + 10, oy + 44 + workBounce, 5, H - 64 - workBounce, '#8c5024');
+    px(ctx, ox + W - 15, oy + 44 + workBounce, 5, H - 64 - workBounce, '#8c5024');
+    // Fundação de pedra
+    px(ctx, ox + 10, oy + H - 20, W - 20, 8, '#64748b');
+    for (let bx = ox + 12; bx < ox + W - 18; bx += 10) {
+      px(ctx, bx, oy + H - 19, 8, 5, '#94a3b8');
+    }
+
+    // Telhado escalonado Azul-Ardósia
+    drawShingledRoof(ctx, ox + 4, oy + 14 + workBounce, W - 8, 32, '#0369a1');
+
+    // Emblema de Roda de Queijo no frontão
+    px(ctx, ox + 50, oy + 20 + workBounce, 28, 18, INK);
+    px(ctx, ox + 52, oy + 22 + workBounce, 24, 14, '#fef3c7');
+    px(ctx, ox + 56, oy + 24 + workBounce, 16, 10, '#facc15');
+    px(ctx, ox + 59, oy + 26 + workBounce, 3, 3, '#ca8a04');
+    px(ctx, ox + 66, oy + 28 + workBounce, 3, 3, '#ca8a04');
+
+    // Porta de carvalho à esquerda
+    px(ctx, ox + 20, oy + 68, 24, 42, INK);
+    px(ctx, ox + 22, oy + 70, 20, 38, '#7c431b');
+    px(ctx, ox + 26, oy + 74, 12, 12, '#38bdf8');
+    px(ctx, ox + 37, oy + 92, 3, 3, '#facc15');
+
+    // Janela com venezianas azuis e floreira
+    drawDetailedWindow(ctx, ox + 58, oy + 58 + workBounce, 24, 20, '#0284c7', isWorking, true);
+
+    // Prateleira lateral com Rodas de Queijo maturando + Latões de Leite prateados!
+    px(ctx, ox + 90, oy + 62, 24, 24, INK);
+    px(ctx, ox + 92, oy + 64, 20, 20, '#6e3a14');
+    px(ctx, ox + 93, oy + 66, 18, 7, '#facc15');
+    px(ctx, ox + 93, oy + 75, 18, 7, '#eab308');
+
+    // 2 Latões de leite na varanda
+    [ox + 50, ox + 62].forEach((mx) => {
+      px(ctx, mx, oy + H - 28, 10, 16, INK);
+      px(ctx, mx + 1, oy + H - 26, 8, 13, '#e2e8f0');
+      px(ctx, mx + 2, oy + H - 26, 3, 12, '#ffffff');
+      px(ctx, mx + 2, oy + H - 28, 6, 3, '#0284c7');
+    });
+
+    if (isWorking) {
+      const bub = Math.floor((timeSec * 16) % 14);
+      px(ctx, ox + 66, oy + 52 - bub, 4, 4, '#ffffff');
+      px(ctx, ox + 100, oy + 56 - (bub % 10), 3, 3, '#fef08a');
+    }
+  } else {
+    // =========================================================================
+    // PADARIA DO VALE 32-BIT (4x4 tiles = 128x128 px): Tijolo e madeira,
+    // forno abobadado de pedra aceso, chaminé fumegante, vitrine de pães e lenha!
+    // =========================================================================
+    px(ctx, ox + 6, oy + H - 14, W - 12, 12, 'rgba(20, 12, 8, 0.28)');
+
+    // Chaminé alta de tijolos à direita
+    px(ctx, ox + W - 34, oy + 2 + workBounce, 18, 32, INK);
+    px(ctx, ox + W - 32, oy + 4 + workBounce, 14, 28, '#9a3412');
+    for (let cy = oy + 8; cy < oy + 28; cy += 6) {
+      px(ctx, ox + W - 31, cy + workBounce, 6, 4, '#c2410c');
+      px(ctx, ox + W - 24, cy + workBounce, 5, 4, '#b45309');
+    }
+    if (isWorking) {
+      for (let s = 0; s < 4; s++) {
+        const rise = (timeSec * 18 + s * 6) % 24;
+        const sx = ox + W - 28 + Math.sin(timeSec * 4 + s) * 4;
+        const sz = 5 + Math.floor(rise / 7);
+        px(ctx, sx, oy - 4 - rise, sz, sz, s % 2 === 0 ? 'rgba(248, 250, 252, 0.88)' : 'rgba(226, 232, 240, 0.75)');
+      }
+    }
+
+    // Corpo principal da Padaria (reboco quente + base de tijolos)
+    px(ctx, ox + 8, oy + 42 + workBounce, W - 16, H - 52 - workBounce, INK);
+    px(ctx, ox + 10, oy + 44 + workBounce, W - 20, H - 56 - workBounce, '#fde2c4');
+    // Base de tijolos vermelhos
+    px(ctx, ox + 10, oy + H - 28, W - 20, 16, '#9a3412');
+    for (let by = oy + H - 26; by < oy + H - 14; by += 5) {
+      for (let bx = ox + 12; bx < ox + W - 18; bx += 10) {
+        const sh = ((by - oy) % 10 === 0) ? 4 : 0;
+        px(ctx, bx + sh, by, 7, 3, '#c2410c');
+      }
+    }
+
+    // Telhado escalonado Terracota
+    drawShingledRoof(ctx, ox + 4, oy + 14 + workBounce, W - 8, 32, '#c2410c');
+
+    // Porta de madeira à esquerda com lanterna acesa
+    px(ctx, ox + 16, oy + 66, 24, 44, INK);
+    px(ctx, ox + 18, oy + 68, 20, 40, '#6e3a14');
+    px(ctx, ox + 22, oy + 72, 12, 12, '#fef08a');
+    px(ctx, ox + 33, oy + 90, 3, 3, '#facc15');
+
+    // Vitrine com toldo listrado exibindo pães dourados e tortas!
+    px(ctx, ox + 44, oy + 52, 38, 12, INK);
+    for (let ax = ox + 46; ax < ox + 80; ax += 8) {
+      px(ctx, ax, oy + 54, 4, 8, '#dc2626');
+      px(ctx, ax + 4, oy + 54, 4, 8, '#fef3c7');
+    }
+    px(ctx, ox + 46, oy + 64, 34, 24, INK);
+    px(ctx, ox + 48, oy + 66, 30, 20, isWorking ? '#fef08a' : '#78350f');
+    // Pães dourados na vitrine
+    px(ctx, ox + 50, oy + 76, 10, 7, '#d97706');
+    px(ctx, ox + 51, oy + 75, 8, 3, '#fde68a');
+    px(ctx, ox + 64, oy + 76, 10, 7, '#f43f5e'); // torta de morango
+    px(ctx, ox + 65, oy + 79, 8, 4, '#d97706');
+
+    // Forno a lenha abobadado de tijolos à direita com brasa acesa!
+    px(ctx, ox + 84, oy + 60, 34, 48, INK);
+    px(ctx, ox + 86, oy + 62, 30, 44, '#7c2d12');
+    px(ctx, ox + 88, oy + 64, 26, 10, '#b45309');
+    // Boca do forno em arco
+    px(ctx, ox + 90, oy + 72, 22, 20, INK);
+    px(ctx, ox + 92, oy + 74, 18, 16, isWorking ? '#f97316' : '#291206');
+    if (isWorking) {
+      const flick = Math.floor(timeSec * 14) % 2 === 0 ? 2 : 0;
+      px(ctx, ox + 95, oy + 78 - flick, 12, 10 + flick, '#fef08a');
+      px(ctx, ox + 98, oy + 81, 6, 6, '#ffffff');
+    }
+    // Pilha de lenha sob o forno
+    for (let lx = ox + 88; lx <= ox + 108; lx += 6) {
+      px(ctx, lx, oy + 96, 5, 8, '#8c5024');
+      px(ctx, lx + 1, oy + 98, 3, 4, '#deb06d');
     }
   }
 
-  // Barra de Progresso de Produção ao vivo na frente da Usina!
+  // Barra de Progresso de Produção ao vivo na frente da Usina
   if (isWorking) {
-    const barY = type === 'windmill' ? oy + 88 : oy + 56;
-    px(ctx, ox + 8, barY, 48, 8, INK);
-    px(ctx, ox + 9, barY + 1, 46, 6, '#291509');
-    const fillW = Math.max(2, Math.min(44, Math.round((progress / 100) * 44)));
-    px(ctx, ox + 10, barY + 2, fillW, 4, '#22c55e');
-    px(ctx, ox + 10, barY + 2, fillW, 2, '#86efac');
+    const barY = oy + H - 10;
+    const barW = W - 24;
+    px(ctx, ox + 12, barY, barW, 8, INK);
+    px(ctx, ox + 13, barY + 1, barW - 2, 6, '#291509');
+    const fillW = Math.max(2, Math.min(barW - 4, Math.round((progress / 100) * (barW - 4))));
+    px(ctx, ox + 14, barY + 2, fillW, 4, '#22c55e');
+    px(ctx, ox + 14, barY + 2, fillW, 2, '#86efac');
   }
 
   if (hasReady) {
-    drawThoughtBubble(ctx, ox + 32, oy + 4, '#f59e0b', '#fef08a', timeSec);
+    drawThoughtBubble(ctx, ox + W / 2, oy + 6, '#f59e0b', '#fef08a', timeSec);
   }
 }
 
@@ -2244,133 +2748,240 @@ export function drawGroveBuilding(
   level: number,
   readyProducts: number,
   progress: number,
-  timeSec: number
+  timeSec: number,
+  w?: number,
+  h?: number
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  const W = 2 * TILE_PX; // 64px
-  const H = (type === 'orchard' ? 3 : 2) * TILE_PX; // 96px or 64px
+  const tileW = w || 5;
+  const tileH = h || (type === 'orchard' ? 5 : 4);
+  const W = tileW * TILE_PX;
+  const H = tileH * TILE_PX;
 
   if (!unlocked) {
-    px(ctx, ox + 4, oy + 6, W - 8, H - 12, INK);
-    px(ctx, ox + 6, oy + 8, W - 12, H - 16, type === 'orchard' ? '#4d7c0f' : '#b45309');
-    px(ctx, ox + 8, oy + Math.floor(H / 2) - 10, W - 16, 20, INK);
-    px(ctx, ox + 10, oy + Math.floor(H / 2) - 8, W - 20, 16, '#f6dfad');
-    ctx.fillStyle = '#4e2a12';
-    ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(type === 'orchard' ? 'POMAR' : 'APIÁRIO', ox + W / 2, oy + Math.floor(H / 2) - 1);
-    ctx.fillText('CONSTRUIR', ox + W / 2, oy + Math.floor(H / 2) + 6);
+    drawConstructionPlotSite(
+      ctx,
+      ox,
+      oy,
+      W,
+      H,
+      type === 'orchard' ? 'POMAR' : 'APIÁRIO',
+      type === 'orchard' ? '#ef4444' : '#f59e0b',
+      type === 'orchard' ? 'orchard' : 'apiary'
+    );
     return;
   }
 
   if (type === 'orchard') {
-    // Pomar Cercado de Macieiras Douradas (2x3 tiles = 64x96 px)
-    px(ctx, ox + 2, oy + 4, W - 4, H - 8, INK);
-    px(ctx, ox + 4, oy + 6, W - 8, H - 12, '#4d9e22');
-    // Cerca baixa de madeira
-    px(ctx, ox + 3, oy + 5, W - 6, 3, '#b86f30');
-    px(ctx, ox + 3, oy + H - 8, W - 6, 3, '#b86f30');
+    // =========================================================================
+    // POMAR DE MACIEIRAS 32-BIT (5x5 tiles = 160x160 px):
+    // Cerca de madeira com pilares de pedra, casinha de colheita, 4 macieiras
+    // frondosas com maçãs vermelhas/douradas, escada de madeira e caixotes!
+    // =========================================================================
+    // Relva natural do pomar com trilha central suave
+    px(ctx, ox + 4, oy + 4, W - 8, H - 8, '#5ea829');
+    px(ctx, ox + 8, oy + 8, W - 16, H - 16, '#6ab830');
+    // Trilha de terra batida até a entrada
+    px(ctx, ox + Math.floor(W / 2) - 12, oy + 52, 24, H - 56, '#c7964e');
+    px(ctx, ox + Math.floor(W / 2) - 8, oy + 56, 16, H - 62, '#d6a65c');
 
-    // Desenha até 2 árvores de macieira frondosas dentro do Pomar
+    // Cerca rústica perimetral com abertura frontal
+    const drawFenceRail = (x: number, y: number, rw: number, rh: number) => {
+      px(ctx, x, y, rw, rh, INK);
+      px(ctx, x + 1, y + 1, rw - 2, rh - 2, '#a86327');
+      px(ctx, x + 1, y + 1, rw - 2, 1, '#deb06d');
+    };
+    drawFenceRail(ox + 2, oy + 4, W - 4, 5);
+    drawFenceRail(ox + 2, oy + 4, 5, H - 8);
+    drawFenceRail(ox + W - 7, oy + 4, 5, H - 8);
+    drawFenceRail(ox + 2, oy + H - 9, Math.floor(W / 2) - 18, 5);
+    drawFenceRail(ox + Math.floor(W / 2) + 16, oy + H - 9, Math.floor(W / 2) - 18, 5);
+
+    // Pilares de pedra nos 4 cantos
+    [
+      [ox + 1, oy + 2],
+      [ox + W - 11, oy + 2],
+      [ox + 1, oy + H - 14],
+      [ox + W - 11, oy + H - 14],
+    ].forEach(([pxX, pxY]) => {
+      px(ctx, pxX, pxY, 10, 12, INK);
+      px(ctx, pxX + 2, pxY + 2, 6, 8, '#94a3b8');
+      px(ctx, pxX + 2, pxY + 2, 6, 3, '#cbd5e1');
+    });
+
+    // Mini Galpão de Colheita no topo central-esquerdo
+    px(ctx, ox + 58, oy + 12, 44, 34, INK);
+    px(ctx, ox + 60, oy + 24, 40, 20, '#b86f30');
+    px(ctx, ox + 73, oy + 30, 14, 14, '#3b1c0a');
+    drawShingledRoof(ctx, ox + 54, oy + 6, 52, 18, '#b54624');
+
+    // 4 Macieiras frondosas 32-bit em fileiras simétricas
     const treePositions = [
-      { cx: ox + 20, cy: oy + 32 },
-      { cx: ox + 44, cy: oy + 62 },
+      { cx: ox + 34, cy: oy + 48 },
+      { cx: ox + W - 34, cy: oy + 48 },
+      { cx: ox + 34, cy: oy + 112 },
+      { cx: ox + W - 34, cy: oy + 112 },
     ];
-    treePositions.forEach((pos, idx) => {
-      const sway = Math.floor(Math.sin(timeSec * 1.8 + idx) * 1);
-      // Sombra e tronco
-      px(ctx, pos.cx - 12, pos.cy + 14, 24, 5, 'rgba(20, 12, 8, 0.28)');
-      px(ctx, pos.cx - 4, pos.cy + 2, 8, 15, INK);
-      px(ctx, pos.cx - 2, pos.cy + 3, 4, 13, '#7c431b');
-      // Copa da macieira
-      px(ctx, pos.cx - 15 + sway, pos.cy - 18, 30, 22, INK);
-      px(ctx, pos.cx - 13 + sway, pos.cy - 16, 26, 18, '#15803d');
-      px(ctx, pos.cx - 11 + sway, pos.cy - 14, 22, 13, '#22c55e');
-      px(ctx, pos.cx - 7 + sway, pos.cy - 12, 14, 7, '#4ade80');
+    const visibleApples = readyProducts > 0 ? 5 : progress >= 50 ? 3 : progress >= 20 ? 1 : 0;
 
-      // Maçãs penduradas na copa (vermelhas e douradas quando prontas!)
+    treePositions.forEach((pos, idx) => {
+      const sway = Math.floor(Math.sin(timeSec * 1.7 + idx * 1.3) * 1);
+      // Sombra e tronco grosso com raízes
+      px(ctx, pos.cx - 18, pos.cy + 16, 36, 7, 'rgba(20, 12, 8, 0.26)');
+      px(ctx, pos.cx - 6, pos.cy + 2, 12, 18, INK);
+      px(ctx, pos.cx - 4, pos.cy + 3, 8, 16, '#7c431b');
+      px(ctx, pos.cx - 3, pos.cy + 3, 3, 15, '#a86327');
+
+      // Copa em camadas ricas 32-bit
+      px(ctx, pos.cx - 22 + sway, pos.cy - 24, 44, 30, INK);
+      px(ctx, pos.cx - 20 + sway, pos.cy - 22, 40, 26, '#15803d');
+      px(ctx, pos.cx - 18 + sway, pos.cy - 20, 36, 20, '#22c55e');
+      px(ctx, pos.cx - 12 + sway, pos.cy - 18, 22, 10, '#4ade80');
+      px(ctx, pos.cx - 8 + sway, pos.cy - 16, 10, 4, '#86efac');
+
+      // Maçãs vermelhas e douradas penduradas
       const appleOffsets = [
-        { dx: -8, dy: -10 },
-        { dx: 3, dy: -12 },
-        { dx: -2, dy: -4 },
-        { dx: 7, dy: -5 },
+        { dx: -12, dy: -12 },
+        { dx: 6, dy: -14 },
+        { dx: -4, dy: -4 },
+        { dx: 11, dy: -4 },
+        { dx: -13, dy: -2 },
       ];
-      const visibleApples = readyProducts > 0 ? 4 : progress >= 50 ? 2 : 0;
       for (let a = 0; a < visibleApples; a++) {
         const ao = appleOffsets[a];
-        px(ctx, pos.cx + ao.dx + sway, pos.cy + ao.dy, 4, 4, INK);
+        px(ctx, pos.cx + ao.dx + sway, pos.cy + ao.dy, 5, 5, INK);
         px(
           ctx,
           pos.cx + ao.dx + 1 + sway,
           pos.cy + ao.dy + 1,
-          2,
-          2,
-          a === 3 && level >= 2 ? '#facc15' : '#ef4444'
+          3,
+          3,
+          a === 4 && level >= 2 ? '#facc15' : '#ef4444'
         );
+        px(ctx, pos.cx + ao.dx + 1 + sway, pos.cy + ao.dy + 1, 1, 1, '#fecaca');
       }
     });
 
-    // Cesto de maçãs colhidas na base do Pomar
-    if (readyProducts > 0) {
-      px(ctx, ox + 10, oy + 72, 16, 12, INK);
-      px(ctx, ox + 12, oy + 75, 12, 7, '#9a5824');
-      px(ctx, ox + 13, oy + 72, 4, 4, '#ef4444');
-      px(ctx, ox + 18, oy + 72, 4, 4, '#facc15');
+    // Escada de madeira apoiada na macieira inferior esquerda
+    px(ctx, ox + 46, oy + 104, 3, 24, '#7c431b');
+    px(ctx, ox + 55, oy + 104, 3, 24, '#7c431b');
+    for (let ly = oy + 108; ly <= oy + 124; ly += 5) {
+      px(ctx, ox + 47, ly, 10, 2, '#deb06d');
+    }
+
+    // Caixotes de maçãs colhidas junto à entrada
+    const crateCount = readyProducts > 0 ? 2 : 1;
+    for (let c = 0; c < crateCount; c++) {
+      const cx = ox + 64 + c * 20;
+      const cy = oy + H - 30;
+      px(ctx, cx, cy, 16, 14, INK);
+      px(ctx, cx + 2, cy + 5, 12, 7, '#9a5824');
+      if (readyProducts > 0) {
+        px(ctx, cx + 2, cy + 1, 5, 5, '#ef4444');
+        px(ctx, cx + 8, cy + 1, 5, 5, c === 1 ? '#facc15' : '#dc2626');
+      }
     }
   } else {
-    // Apiário Real (2x2 tiles = 64x64 px) com colmeias de madeira e abelhas voando!
-    px(ctx, ox + 2, oy + 4, W - 4, H - 8, INK);
-    px(ctx, ox + 4, oy + 6, W - 8, H - 12, '#65a30d');
-    // Flores silvestres ao redor das colmeias para polinização
-    px(ctx, ox + 8, oy + 48, 3, 3, '#f472b6');
-    px(ctx, ox + 50, oy + 14, 3, 3, '#fde047');
-    px(ctx, ox + 48, oy + 48, 3, 3, '#60a5fa');
+    // =========================================================================
+    // APIÁRIO REAL 32-BIT (5x4 tiles = 160x128 px):
+    // Jardim florido com cerca branca/madeira, quiosque de potes de mel,
+    // até 4 colmeias escalonadas com telhadinho e abelhinhas voando!
+    // =========================================================================
+    px(ctx, ox + 4, oy + 4, W - 8, H - 8, '#65a30d');
+    px(ctx, ox + 8, oy + 8, W - 16, H - 16, '#76ba1b');
 
-    // Colmeias de madeira (1 a 3 colmeias conforme o nível do Apiário)
+    // Cerca clarinha de estacas de jardim
+    px(ctx, ox + 2, oy + 4, W - 4, 5, INK);
+    px(ctx, ox + 3, oy + 5, W - 6, 3, '#f5ebd6');
+    px(ctx, ox + 2, oy + 4, 5, H - 8, INK);
+    px(ctx, ox + 3, oy + 5, 3, H - 10, '#e6d6b5');
+    px(ctx, ox + W - 7, oy + 4, 5, H - 8, INK);
+    px(ctx, ox + W - 6, oy + 5, 3, H - 10, '#e6d6b5');
+    px(ctx, ox + 2, oy + H - 9, W - 4, 5, INK);
+    px(ctx, ox + 3, oy + H - 8, W - 6, 3, '#f5ebd6');
+
+    // Canteiros de flores silvestres (lavanda, girassóis, margaridas)
+    const wildFlowers = [
+      { x: ox + 14, y: oy + 20, c: '#a855f7' },
+      { x: ox + 22, y: oy + 24, c: '#f472b6' },
+      { x: ox + 16, y: oy + 94, c: '#facc15' },
+      { x: ox + 28, y: oy + 98, c: '#fb923c' },
+      { x: ox + 132, y: oy + 92, c: '#60a5fa' },
+      { x: ox + 140, y: oy + 98, c: '#f472b6' },
+      { x: ox + 78, y: oy + 96, c: '#fde047' },
+    ];
+    wildFlowers.forEach((f) => {
+      px(ctx, f.x, f.y + 4, 2, 5, '#15803d');
+      px(ctx, f.x - 2, f.y, 6, 5, INK);
+      px(ctx, f.x - 1, f.y + 1, 4, 3, f.c);
+    });
+
+    // Bancada coberta de extração de mel no canto superior direito
+    px(ctx, ox + W - 48, oy + 16, 36, 34, INK);
+    px(ctx, ox + W - 46, oy + 28, 32, 20, '#b86f30');
+    drawShingledRoof(ctx, ox + W - 52, oy + 10, 44, 16, '#d97706');
+    // Potes de mel dourados expostos na bancada
+    [ox + W - 42, ox + W - 32, ox + W - 22].forEach((jx) => {
+      px(ctx, jx, oy + 32, 7, 10, INK);
+      px(ctx, jx + 1, oy + 34, 5, 7, '#f59e0b');
+      px(ctx, jx + 1, oy + 35, 2, 4, '#fef08a');
+      px(ctx, jx + 1, oy + 32, 5, 2, '#fef3c7');
+    });
+
+    // 3 a 4 Colmeias Langstroth detalhadas sobre suportes de madeira
     const hiveCoords = [
-      { hx: ox + 10, hy: oy + 16 },
-      { hx: ox + 34, hy: oy + 18 },
-      { hx: ox + 22, hy: oy + 32 },
-    ].slice(0, Math.max(2, level));
+      { hx: ox + 20, hy: oy + 36 },
+      { hx: ox + 56, hy: oy + 36 },
+      { hx: ox + 38, hy: oy + 66 },
+      { hx: ox + 86, hy: oy + 66 },
+    ].slice(0, Math.min(4, Math.max(3, level + 1)));
 
     hiveCoords.forEach((h) => {
-      px(ctx, h.hx, h.hy, 18, 20, INK);
-      px(ctx, h.hx + 2, h.hy + 2, 14, 16, '#eab308');
-      px(ctx, h.hx + 2, h.hy + 6, 14, 2, '#ca8a04');
-      px(ctx, h.hx + 2, h.hy + 12, 14, 2, '#ca8a04');
-      // Telhadinho da colmeia
-      px(ctx, h.hx - 2, h.hy - 3, 22, 5, INK);
-      px(ctx, h.hx, h.hy - 2, 18, 3, '#d97706');
-      // Entrada das abelhas + mel escorrendo se pronto
-      px(ctx, h.hx + 6, h.hy + 14, 6, 4, INK);
+      // Sombra e pés da colmeia
+      px(ctx, h.hx - 2, h.hy + 22, 28, 5, 'rgba(20, 12, 8, 0.25)');
+      px(ctx, h.hx + 2, h.hy + 20, 4, 5, '#5c2d10');
+      px(ctx, h.hx + 18, h.hy + 20, 4, 5, '#5c2d10');
+      // Caixas empilhadas da colmeia
+      px(ctx, h.hx, h.hy, 24, 22, INK);
+      px(ctx, h.hx + 2, h.hy + 2, 20, 18, '#eab308');
+      px(ctx, h.hx + 2, h.hy + 2, 6, 18, '#fde047');
+      px(ctx, h.hx + 2, h.hy + 7, 20, 2, '#a16207');
+      px(ctx, h.hx + 2, h.hy + 13, 20, 2, '#a16207');
+      // Telhadinho inclinado
+      px(ctx, h.hx - 3, h.hy - 5, 30, 7, INK);
+      px(ctx, h.hx - 1, h.hy - 3, 26, 4, '#c2410c');
+      px(ctx, h.hx, h.hy - 3, 24, 2, '#fb923c');
+      // Fenda de entrada + brilho de mel pronto
+      px(ctx, h.hx + 8, h.hy + 16, 8, 3, INK);
       if (readyProducts > 0) {
-        px(ctx, h.hx + 5, h.hy + 4, 8, 3, '#fef08a');
+        px(ctx, h.hx + 6, h.hy + 4, 12, 3, '#fef9c3');
       }
     });
 
-    // Abelhinhas pixeladas voando em órbita ao redor do Apiário!
-    for (let b = 0; b < 3; b++) {
-      const angle = timeSec * 4.2 + b * 2.1;
-      const bx = ox + 32 + Math.cos(angle) * 18;
-      const by = oy + 26 + Math.sin(angle * 1.4) * 12;
+    // Abelhinhas pixeladas voando em órbita ao redor do jardim!
+    for (let b = 0; b < 5; b++) {
+      const angle = timeSec * 3.8 + b * 1.4;
+      const bx = ox + W / 2 + Math.cos(angle) * 46;
+      const by = oy + H / 2 + Math.sin(angle * 1.5) * 28;
       px(ctx, bx, by, 4, 3, INK);
       px(ctx, bx + 1, by + 1, 2, 1, '#facc15');
       px(ctx, bx + 1, by - 1, 2, 1, '#ffffff');
     }
   }
 
-  // Barra de progresso + nível
-  const barY = oy + H - 10;
-  px(ctx, ox + 8, barY, W - 16, 6, INK);
-  const fillW = Math.max(2, Math.min(W - 20, Math.round((progress / 100) * (W - 20))));
-  px(ctx, ox + 10, barY + 2, fillW, 2, type === 'orchard' ? '#4ade80' : '#facc15');
+  // Barra de progresso + nível na base
+  const barY = oy + H - 11;
+  px(ctx, ox + 16, barY, W - 32, 7, INK);
+  px(ctx, ox + 17, barY + 1, W - 34, 5, '#291509');
+  const fillW = Math.max(2, Math.min(W - 36, Math.round((progress / 100) * (W - 36))));
+  px(ctx, ox + 18, barY + 2, fillW, 3, type === 'orchard' ? '#4ade80' : '#facc15');
 
   if (readyProducts > 0) {
     drawThoughtBubble(
       ctx,
       ox + W / 2,
-      oy + 4,
+      oy + 8,
       type === 'orchard' ? '#ef4444' : '#f59e0b',
       '#fef08a',
       timeSec
@@ -2396,105 +3007,269 @@ export function drawAnimalPen(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  const W = w * TILE_PX; // 160px
-  const H = h * TILE_PX; // 128px
+  const W = w * TILE_PX; // 7x5 = 224px x 160px!
+  const H = h * TILE_PX;
   const fCol = fenceColor || '#c77f3c';
-  const fDark = shadeHex(fCol, 0.85);
+  const fLight = shadeHex(fCol, 1.2);
+  const fDark = shadeHex(fCol, 0.72);
 
-  px(ctx, ox, oy, W, H, INK);
-  px(ctx, ox + 4, oy + 4, W - 8, H - 8, unlocked ? '#6dbf2c' : '#539920');
-  if (unlocked) {
-    // Área de pasto/terra pisoteada pelos animais
-    px(ctx, ox + 10, oy + 44, W - 20, H - 54, '#d99f42');
-    px(ctx, ox + 14, oy + 48, W - 28, H - 62, '#e3ad54');
-  } else {
-    px(ctx, ox + 48, oy + 46, 64, 28, INK);
-    px(ctx, ox + 50, oy + 48, 60, 24, '#f6dfad');
-    ctx.fillStyle = '#4e2a12';
-    ctx.font = 'bold 8px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('CONSTRUIR', ox + W / 2, oy + 63);
+  if (!unlocked) {
+    const title =
+      type === 'chicken'
+        ? 'GALINHEIRO'
+        : type === 'cow'
+        ? 'ESTÁBULO'
+        : type === 'sheep'
+        ? 'APRISCO'
+        : 'CHIQUEIRO';
+    const accent =
+      type === 'chicken'
+        ? '#f59e0b'
+        : type === 'cow'
+        ? '#dc2626'
+        : type === 'sheep'
+        ? '#0284c7'
+        : '#e11d48';
+    drawConstructionPlotSite(ctx, ox, oy, W, H, title, accent, 'pen');
     return;
   }
 
-  // Cercas 32-bit personalizáveis com postes nos cantos
-  px(ctx, ox + 2, oy + 2, W - 4, 5, fCol);
-  px(ctx, ox + 2, oy + H - 7, W - 4, 5, fCol);
-  px(ctx, ox + 2, oy + 2, 5, H - 4, fDark);
-  px(ctx, ox + W - 7, oy + 2, 5, H - 4, fDark);
+  // =========================================================================
+  // 1. TERRENO ORGÂNICO DO PASTO (Relva texturizada, manchas de terra naturais,
+  //    trevos/flores, lama brilhante para porcos, fardos de feno)
+  // =========================================================================
+  px(ctx, ox + 3, oy + 4, W - 6, H - 8, '#62b027');
+  px(ctx, ox + 8, oy + 10, W - 16, H - 20, '#6dc02e');
 
-  // Abrigo/Estábulo proporcional ao porte de cada espécie!
-  const roofColor =
-    type === 'chicken'
-      ? '#d97706'
-      : type === 'cow'
-      ? '#c82323'
-      : type === 'sheep'
-      ? '#0284c7'
-      : '#e11d48';
-  const roofHighlight =
-    type === 'chicken'
-      ? '#f59e0b'
-      : type === 'cow'
-      ? '#ef4444'
-      : type === 'sheep'
-      ? '#38bdf8'
-      : '#fb7185';
-
-  const shedW = type === 'cow' ? 76 : type === 'chicken' ? 54 : 64;
-  const shedH = type === 'cow' ? 46 : type === 'chicken' ? 38 : 42;
-  const doorW = type === 'cow' ? 24 : type === 'chicken' ? 14 : 20;
-  const doorH = type === 'cow' ? 24 : type === 'chicken' ? 16 : 20;
-  const shedWall = type === 'cow' ? '#d9483b' : wallColor || '#e8c688';
-
-  px(ctx, ox + 8, oy + 4, shedW, shedH, INK);
-  px(ctx, ox + 10, oy + 18, shedW - 4, shedH - 16, shedWall);
-  if (type === 'cow') {
-    for (let sx = 16; sx < 8 + shedW - 6; sx += 8) {
-      px(ctx, ox + sx, oy + 18, 2, shedH - 16, '#a32820');
+  // Textura de tufos de grama e flores silvestres espalhados no pasto
+  for (let gx = ox + 16; gx < ox + W - 20; gx += 26) {
+    for (let gy = oy + 68; gy < oy + H - 16; gy += 22) {
+      const hash = (gx * 7 + gy * 13) % 11;
+      px(ctx, gx + hash, gy, 3, 2, '#4f961d');
+      px(ctx, gx + hash + 1, gy - 1, 2, 2, '#84d442');
+      if (type === 'sheep' && hash < 4) {
+        px(ctx, gx + hash + 4, gy + 2, 3, 3, hash % 2 === 0 ? '#fef08a' : '#f9a8d4');
+      }
     }
-    px(ctx, ox + 10, oy + 18, shedW - 4, 2, '#f8fafc');
   }
-  px(ctx, ox + 6, oy + 2, shedW + 4, 18, INK);
-  px(ctx, ox + 8, oy + 4, shedW, 14, roofColor);
-  px(ctx, ox + 8, oy + 4, shedW, 5, roofHighlight);
-  const doorX = ox + 8 + Math.floor((shedW - doorW) / 2);
-  const doorY = oy + 4 + shedH - doorH - 2;
-  px(ctx, doorX, doorY, doorW, doorH, INK);
-  px(ctx, doorX + 2, doorY + 2, doorW - 4, doorH - 2, '#2b1408');
 
-  // Cocho de ração à direita do abrigo
-  const troughX = ox + shedW + 18;
-  const troughW = Math.min(50, W - shedW - 28);
-  px(ctx, troughX, oy + 18, troughW, 18, INK);
-  px(ctx, troughX + 3, oy + 21, troughW - 6, 12, feedCount > 0 ? '#facc15' : '#4a240c');
+  // Manchas orgânicas de terra pisoteada perto do estábulo e do cocho (sem retângulo duro!)
+  px(ctx, ox + 22, oy + 68, W - 44, H - 84, '#c7964a');
+  px(ctx, ox + 30, oy + 62, W - 60, H - 74, '#cfa054');
+  px(ctx, ox + 18, oy + 78, W - 36, H - 102, '#d4a65a');
+  // Detalhes de grãos / pedrinhas na terra
+  for (let dx = ox + 32; dx < ox + W - 34; dx += 24) {
+    px(ctx, dx, oy + 86 + ((dx * 3) % 34), 3, 2, '#b07f36');
+    if (type === 'chicken') {
+      px(ctx, dx + 8, oy + 92 + ((dx * 5) % 28), 2, 2, '#fde047'); // milhinho espalhado!
+    }
+  }
+
+  // Poça de lama detalhada com reflexo no Chiqueiro Gourmet
+  if (type === 'pig') {
+    const mx = ox + W - 82;
+    const my = oy + H - 56;
+    px(ctx, mx, my + 4, 58, 28, '#6e4726');
+    px(ctx, mx + 6, my, 46, 36, '#6e4726');
+    px(ctx, mx + 4, my + 6, 50, 24, '#543318');
+    px(ctx, mx + 10, my + 2, 38, 32, '#543318');
+    px(ctx, mx + 12, my + 10, 14, 3, '#8c5e35');
+    px(ctx, mx + 30, my + 20, 12, 3, '#8c5e35');
+    // Bolhinha animada na lama
+    const bub = Math.floor(timeSec * 3) % 2 === 0;
+    px(ctx, mx + 24, my + 14, bub ? 4 : 3, 2, '#a17349');
+  }
+
+  // =========================================================================
+  // 2. CERCADO 32-BIT COM POSTES, TRAVESSAS DUPLAS E PORTÃO FRONTAL
+  // =========================================================================
+  // Cercas laterais (esquerda e direita)
+  px(ctx, ox + 2, oy + 6, 6, H - 12, INK);
+  px(ctx, ox + 3, oy + 7, 4, H - 14, fDark);
+  px(ctx, ox + W - 8, oy + 6, 6, H - 12, INK);
+  px(ctx, ox + W - 7, oy + 7, 4, H - 14, fDark);
+
+  // Cerca superior (traseira)
+  px(ctx, ox + 2, oy + 3, W - 4, 7, INK);
+  px(ctx, ox + 3, oy + 4, W - 6, 5, fCol);
+  px(ctx, ox + 3, oy + 4, W - 6, 2, fLight);
+
+  // Postes verticais ao longo do topo e laterais
+  for (let pxX = ox + 2; pxX <= ox + W - 10; pxX += 28) {
+    px(ctx, pxX, oy, 8, 12, INK);
+    px(ctx, pxX + 1, oy + 1, 6, 10, fCol);
+    px(ctx, pxX + 1, oy + 1, 6, 3, fLight);
+  }
+  for (let py = oy + 26; py < oy + H - 18; py += 28) {
+    px(ctx, ox + 1, py, 8, 10, INK);
+    px(ctx, ox + 2, py + 1, 6, 8, fCol);
+    px(ctx, ox + W - 9, py, 8, 10, INK);
+    px(ctx, ox + W - 8, py + 1, 6, 8, fCol);
+  }
+
+  // =========================================================================
+  // 3. ARQUITETURA DETALHADA POR ESPÉCIE (No padrão da Casa da Fazenda!)
+  // =========================================================================
+  const shedX = ox + 12;
+  const shedY = oy + 6;
+  const shedW = type === 'cow' ? 106 : type === 'chicken' ? 92 : 98;
+  const shedH = type === 'cow' ? 68 : 62;
+
+  // Sombra sob o abrigo
+  px(ctx, shedX + 2, shedY + shedH - 6, shedW, 8, 'rgba(20, 12, 8, 0.28)');
+
+  const roofCol =
+    type === 'chicken'
+      ? '#c26d18'
+      : type === 'cow'
+      ? '#b91c1c'
+      : type === 'sheep'
+      ? '#0369a1'
+      : '#be123c';
+  const bodyWall =
+    type === 'cow' ? '#c82d25' : type === 'sheep' ? '#efe2c6' : wallColor || '#e8c688';
+
+  // Paredes com tábuas verticais e fundação de pedra
+  px(ctx, shedX + 2, shedY + 24, shedW - 4, shedH - 26, INK);
+  px(ctx, shedX + 4, shedY + 26, shedW - 8, shedH - 30, bodyWall);
+  const plankCol = shadeHex(bodyWall, 0.84);
+  for (let wx = shedX + 10; wx < shedX + shedW - 8; wx += 8) {
+    px(ctx, wx, shedY + 26, 2, shedH - 36, plankCol);
+  }
+  // Fundação de pedra ou estacas (Galinheiro elevado em palafitas!)
+  if (type === 'chicken') {
+    px(ctx, shedX + 8, shedY + shedH - 8, 6, 8, '#5c2d10');
+    px(ctx, shedX + shedW - 14, shedY + shedH - 8, 6, 8, '#5c2d10');
+  } else {
+    px(ctx, shedX + 4, shedY + shedH - 10, shedW - 8, 6, '#64748b');
+  }
+
+  // Telhado escalonado 32-bit!
+  drawShingledRoof(ctx, shedX - 2, shedY, shedW + 4, 28, roofCol);
+
+  // Detalhes únicos por espécie:
+  if (type === 'cow') {
+    // Friso branco clássico de celeiro + janelinha do sótão de feno
+    px(ctx, shedX + 4, shedY + 26, shedW - 8, 2, '#f8fafc');
+    px(ctx, shedX + Math.floor(shedW / 2) - 10, shedY + 8, 20, 14, INK);
+    px(ctx, shedX + Math.floor(shedW / 2) - 8, shedY + 10, 16, 10, '#2b1408');
+    px(ctx, shedX + Math.floor(shedW / 2) - 6, shedY + 14, 12, 6, '#eab308');
+    // Portão duplo grande do estábulo com travessa em X branca
+    const dX = shedX + 34;
+    const dY = shedY + 34;
+    px(ctx, dX, dY, 38, 30, INK);
+    px(ctx, dX + 2, dY + 2, 34, 26, '#261106');
+    // Folhas abertas com detalhes brancos
+    px(ctx, dX - 10, dY + 2, 10, 26, INK);
+    px(ctx, dX - 8, dY + 4, 6, 22, '#991b1b');
+    px(ctx, dX - 8, dY + 13, 6, 2, '#f8fafc');
+    px(ctx, dX + 38, dY + 2, 10, 26, INK);
+    px(ctx, dX + 40, dY + 4, 6, 22, '#991b1b');
+    px(ctx, dX + 40, dY + 13, 6, 2, '#f8fafc');
+  } else if (type === 'chicken') {
+    // Portinha do galinheiro + rampa de madeira com degraus!
+    const dX = shedX + 22;
+    const dY = shedY + 36;
+    px(ctx, dX, dY, 18, 22, INK);
+    px(ctx, dX + 2, dY + 2, 14, 18, '#2b1408');
+    // Rampa inclinada para as galinhas subirem
+    px(ctx, dX + 2, dY + 18, 14, 14, INK);
+    px(ctx, dX + 4, dY + 19, 10, 11, '#c77f3c');
+    px(ctx, dX + 4, dY + 22, 10, 2, '#7c431b');
+    px(ctx, dX + 4, dY + 26, 10, 2, '#7c431b');
+    // Janelinha com veneziana vermelha
+    drawDetailedWindow(ctx, shedX + 54, shedY + 34, 16, 14, '#dc2626', false, false);
+    // Caixa lateral externa de postura de ovos
+    px(ctx, shedX + shedW - 4, shedY + 40, 12, 16, INK);
+    px(ctx, shedX + shedW - 2, shedY + 42, 8, 12, '#a86327');
+    px(ctx, shedX + shedW - 3, shedY + 38, 12, 5, '#d97706');
+    if (readyProducts > 0) {
+      px(ctx, shedX + shedW, shedY + 46, 3, 4, '#ffffff');
+      px(ctx, shedX + shedW + 3, shedY + 47, 3, 3, '#fef3c7');
+    }
+  } else if (type === 'sheep') {
+    // Porta em arco de pedra + janela com floreira + cesto de lã
+    px(ctx, shedX + 18, shedY + 34, 24, 26, INK);
+    px(ctx, shedX + 20, shedY + 36, 20, 22, '#261106');
+    drawDetailedWindow(ctx, shedX + 56, shedY + 34, 18, 14, '#0284c7', false, true);
+    // Cesto de lã fofa ao lado da entrada
+    px(ctx, shedX + shedW - 2, shedY + 46, 14, 12, INK);
+    px(ctx, shedX + shedW, shedY + 50, 10, 6, '#8c5024');
+    px(ctx, shedX + shedW, shedY + 44, 10, 7, '#f8fafc');
+  } else {
+    // Chiqueiro rústico com porta baixa, janela gradeada e barril
+    px(ctx, shedX + 20, shedY + 36, 26, 24, INK);
+    px(ctx, shedX + 22, shedY + 38, 22, 20, '#261106');
+    drawDetailedWindow(ctx, shedX + 58, shedY + 34, 18, 14, '#be123c', false, false);
+    // Barril de madeira ao lado
+    px(ctx, shedX + shedW - 2, shedY + 44, 12, 16, INK);
+    px(ctx, shedX + shedW, shedY + 46, 8, 12, '#9a5824');
+    px(ctx, shedX + shedW, shedY + 50, 8, 2, '#475569');
+  }
+
+  // =========================================================================
+  // 4. COCHO DE RAÇÃO, BEBEDOURO DE PEDRA E FARDOS DE FENO À DIREITA
+  // =========================================================================
+  const rightAreaX = shedX + shedW + 14;
+  const troughW = Math.min(72, ox + W - rightAreaX - 16);
+
+  // Cocho de madeira com pés e grãos dourados
+  px(ctx, rightAreaX + 3, oy + 38, 4, 6, '#5c2d10');
+  px(ctx, rightAreaX + troughW - 7, oy + 38, 4, 6, '#5c2d10');
+  px(ctx, rightAreaX, oy + 20, troughW, 20, INK);
+  px(ctx, rightAreaX + 2, oy + 22, troughW - 4, 16, '#8c5024');
+  px(ctx, rightAreaX + 4, oy + 24, troughW - 8, 10, feedCount > 0 ? '#eab308' : '#3b1c0a');
   if (feedCount > 0) {
-    px(ctx, troughX + 5, oy + 22, troughW - 10, 4, '#fef08a');
+    px(ctx, rightAreaX + 6, oy + 25, troughW - 12, 4, '#fef08a');
+    px(ctx, rightAreaX + 10, oy + 23, troughW - 20, 3, '#facc15');
   }
 
-  // Barra de produção animal ativa quando alimentados
+  // Barra de produção animal logo abaixo do cocho
   if (count > 0 && feedCount > 0) {
-    px(ctx, troughX, oy + 38, troughW, 6, INK);
+    px(ctx, rightAreaX, oy + 44, troughW, 7, INK);
+    px(ctx, rightAreaX + 1, oy + 45, troughW - 2, 5, '#1e293b');
     const pFill = Math.max(2, Math.min(troughW - 4, Math.round((progress / 100) * (troughW - 4))));
-    px(ctx, troughX + 2, oy + 40, pFill, 2, '#4ade80');
+    px(ctx, rightAreaX + 2, oy + 46, pFill, 3, '#4ade80');
   }
 
-  // Animais passeando com bounds seguros para suas dimensões reais (ordenados por Y!)
+  // Bebedouro de pedra com água fresca + Fardo de feno dourado
+  const waterX = rightAreaX;
+  const waterY = oy + 54;
+  px(ctx, waterX, waterY, 34, 15, INK);
+  px(ctx, waterX + 2, waterY + 2, 30, 11, '#94a3b8');
+  px(ctx, waterX + 4, waterY + 4, 26, 6, '#0284c7');
+  px(ctx, waterX + 6, waterY + 5, 16, 2, '#7dd3fc');
+
+  // Fardo de feno amarrado
+  const hayX = rightAreaX + 40;
+  const hayY = oy + 52;
+  if (hayX + 24 < ox + W - 8) {
+    px(ctx, hayX, hayY, 24, 18, INK);
+    px(ctx, hayX + 2, hayY + 2, 20, 14, '#eab308');
+    px(ctx, hayX + 2, hayY + 2, 20, 4, '#fef08a');
+    px(ctx, hayX + 8, hayY + 2, 2, 14, '#9a3412');
+    px(ctx, hayX + 15, hayY + 2, 2, 14, '#9a3412');
+  }
+
+  // =========================================================================
+  // 5. ANIMAIS PASSEANDO PELO PASTO AMPLO (ordenados por Y!)
+  // =========================================================================
   const dim = ANIMAL_SPRITE_DIMENSIONS[type];
-  const minX = ox + 10;
-  const maxX = Math.max(minX + 4, ox + W - dim.w - 10);
-  const minY = oy + 46;
-  const maxY = Math.max(minY + 4, oy + H - dim.h - 8);
+  const minX = ox + 14;
+  const maxX = Math.max(minX + 4, ox + W - dim.w - 14);
+  const minY = oy + 72;
+  const maxY = Math.max(minY + 4, oy + H - dim.h - 14);
   const spanX = maxX - minX;
   const spanY = maxY - minY;
 
   const instances: { x: number; y: number; facingRight: boolean }[] = [];
   for (let i = 0; i < count; i++) {
-    const phase = timeSec * (type === 'cow' ? 0.55 : 0.85) + i * 2.2;
+    const phase = timeSec * (type === 'cow' ? 0.52 : 0.82) + i * 2.1;
     const baseRatioX = count === 1 ? 0.5 : (i % 3) / Math.min(2, count - 1);
-    const baseRatioY = count <= 2 ? 0.5 : Math.floor(i / 2) / Math.max(1, Math.ceil(count / 2) - 1);
-    const rawX = minX + baseRatioX * spanX + Math.sin(phase) * Math.min(18, spanX * 0.28);
-    const rawY = minY + baseRatioY * spanY + Math.cos(phase * 1.15) * Math.min(7, spanY * 0.25);
+    const baseRatioY =
+      count <= 2 ? 0.5 : Math.floor(i / 2) / Math.max(1, Math.ceil(count / 2) - 1);
+    const rawX = minX + baseRatioX * spanX + Math.sin(phase) * Math.min(24, spanX * 0.25);
+    const rawY = minY + baseRatioY * spanY + Math.cos(phase * 1.15) * Math.min(10, spanY * 0.24);
     instances.push({
       x: Math.max(minX, Math.min(maxX, rawX)),
       y: Math.max(minY, Math.min(maxY, rawY)),
@@ -2504,13 +3279,40 @@ export function drawAnimalPen(
   instances.sort((a, b) => a.y - b.y);
   instances.forEach((inst, idx) => {
     draw32BitAnimal(ctx, inst.x, inst.y, type, inst.facingRight);
-    // Animação de mastigação / coração quando estão produzindo com ração!
     if (feedCount > 0 && Math.floor(timeSec * 3 + idx) % 3 === 0) {
       const hy = inst.y - 6 - Math.floor((timeSec * 8) % 5);
       px(ctx, inst.x + dim.w / 2 - 2, hy, 5, 4, '#fb7185');
     }
   });
 
+  // =========================================================================
+  // 6. CERCA FRONTAL E PORTÃO (desenhada na frente para sensação de profundidade 2.5D!)
+  // =========================================================================
+  const gateCenterX = ox + Math.floor(W / 2);
+  const gateHalf = 18;
+  // Trilho esquerdo da cerca frontal
+  px(ctx, ox + 2, oy + H - 10, gateCenterX - gateHalf - (ox + 2), 7, INK);
+  px(ctx, ox + 3, oy + H - 9, gateCenterX - gateHalf - (ox + 4), 5, fCol);
+  px(ctx, ox + 3, oy + H - 9, gateCenterX - gateHalf - (ox + 4), 2, fLight);
+  // Trilho direito da cerca frontal
+  px(ctx, gateCenterX + gateHalf, oy + H - 10, ox + W - 2 - (gateCenterX + gateHalf), 7, INK);
+  px(ctx, gateCenterX + gateHalf + 1, oy + H - 9, ox + W - 4 - (gateCenterX + gateHalf), 5, fCol);
+  px(ctx, gateCenterX + gateHalf + 1, oy + H - 9, ox + W - 4 - (gateCenterX + gateHalf), 2, fLight);
+  // Portão central com trave diagonal
+  px(ctx, gateCenterX - gateHalf, oy + H - 12, gateHalf * 2, 10, INK);
+  px(ctx, gateCenterX - gateHalf + 2, oy + H - 10, gateHalf * 2 - 4, 3, fLight);
+  px(ctx, gateCenterX - gateHalf + 2, oy + H - 6, gateHalf * 2 - 4, 2, fDark);
+  px(ctx, gateCenterX - 2, oy + H - 10, 4, 7, '#475569'); // trinco de ferro
+
+  // Postes frontais
+  for (let pxX = ox + 2; pxX <= ox + W - 10; pxX += 28) {
+    if (Math.abs(pxX + 4 - gateCenterX) < gateHalf - 2) continue;
+    px(ctx, pxX, oy + H - 14, 8, 12, INK);
+    px(ctx, pxX + 1, oy + H - 13, 6, 10, fCol);
+    px(ctx, pxX + 1, oy + H - 13, 6, 3, fLight);
+  }
+
+  // Balões de aviso / coleta pronta
   if (readyProducts > 0) {
     const prodColor =
       type === 'chicken'
@@ -2520,9 +3322,16 @@ export function drawAnimalPen(
         : type === 'sheep'
         ? '#f8fafc'
         : '#57534e';
-    drawThoughtBubble(ctx, ox + 8 + Math.floor(shedW / 2), oy + 8, prodColor, '#ffffff', timeSec);
+    drawThoughtBubble(ctx, shedX + Math.floor(shedW / 2), shedY + 6, prodColor, '#ffffff', timeSec);
   } else if (count > 0 && feedCount === 0) {
-    drawThoughtBubble(ctx, troughX + Math.floor(troughW / 2), oy + 16, '#ef4444', '#fca5a5', timeSec);
+    drawThoughtBubble(
+      ctx,
+      rightAreaX + Math.floor(troughW / 2),
+      oy + 18,
+      '#ef4444',
+      '#fca5a5',
+      timeSec
+    );
   }
 }
 
@@ -2718,119 +3527,100 @@ export function drawTravelingMerchantCart(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  const W = 3 * TILE_PX; // 96px
+  const W = 4 * TILE_PX; // 128px
   const H = 3 * TILE_PX; // 96px
 
-  // Sombra da carroça na estrada
-  px(ctx, ox + 4, oy + H - 18, W - 8, 12, 'rgba(0,0,0,0.28)');
+  // Sombra da caravana na praça da estrada
+  px(ctx, ox + 6, oy + H - 16, W - 12, 12, 'rgba(0,0,0,0.30)');
 
-  // 1. Corpo de Madeira da Carroça
-  px(ctx, ox + 8, oy + 42, W - 16, 32, INK);
-  px(ctx, ox + 10, oy + 44, W - 20, 28, '#7c3f16');
-  px(ctx, ox + 10, oy + 44, W - 20, 6, '#9a5220');
-  // Frisos dourados na madeira
-  px(ctx, ox + 12, oy + 54, W - 24, 2, '#facc15');
-  px(ctx, ox + 12, oy + 66, W - 24, 2, '#b45309');
+  // 1. Corpo de Madeira Esculpida da Caravana Real
+  px(ctx, ox + 10, oy + 42, W - 20, 34, INK);
+  px(ctx, ox + 12, oy + 44, W - 24, 30, '#6b3212');
+  px(ctx, ox + 12, oy + 44, W - 24, 6, '#9a5220');
+  // Molduras e filigranas douradas
+  px(ctx, ox + 14, oy + 53, W - 28, 2, '#facc15');
+  px(ctx, ox + 14, oy + 67, W - 28, 2, '#ca8a04');
+  for (let vx = ox + 28; vx < ox + W - 24; vx += 24) {
+    px(ctx, vx, oy + 55, 2, 12, '#431f09');
+  }
 
-  // Hastes de madeira segurando o toldo
-  px(ctx, ox + 12, oy + 22, 4, 24, INK);
-  px(ctx, ox + 13, oy + 23, 2, 22, '#9a5220');
-  px(ctx, ox + W - 16, oy + 22, 4, 24, INK);
-  px(ctx, ox + W - 15, oy + 23, 2, 22, '#9a5220');
+  // Pilares de madeira esculpida segurando o toldo
+  [ox + 14, ox + W - 18].forEach((pxX) => {
+    px(ctx, pxX, oy + 20, 4, 24, INK);
+    px(ctx, pxX + 1, oy + 21, 2, 22, '#b86f30');
+  });
 
   // 2. NPC Mercador Viajante no Balcão + Produtos Raros
   const bob = Math.floor(Math.sin(timeSec * 3.5) * 1.5);
-  const mx = ox + 42;
+  const mx = ox + Math.floor(W / 2) - 4;
   const my = oy + 28 + bob;
-  // Túnica roxa e chapéu místico
   px(ctx, mx - 5, my + 6, 12, 12, INK);
   px(ctx, mx - 4, my + 7, 10, 10, '#6b21a8');
-  px(ctx, mx - 3, my, 8, 7, '#f7c6a0'); // rosto
+  px(ctx, mx - 3, my, 8, 7, '#f7c6a0');
   px(ctx, mx - 7, my - 3, 16, 4, INK);
   px(ctx, mx - 6, my - 2, 14, 2, '#7e22ce');
   px(ctx, mx - 3, my - 7, 8, 5, '#7e22ce');
-  px(ctx, mx - 2, my - 3, 6, 1, '#facc15'); // fita dourada
+  px(ctx, mx - 2, my - 3, 6, 1, '#facc15');
 
-  // Frascos de Adubo Alquímico e Sementes Raras sobre o balcão
-  px(ctx, ox + 18, oy + 38, 8, 7, INK);
-  px(ctx, ox + 19, oy + 39, 6, 5, '#a855f7'); // poção alquímica roxa
-  px(ctx, ox + 21, oy + 37, 2, 2, '#fde047');
+  // Frascos alquímicos, sacos de sementes exóticas e baú de relíquias
+  px(ctx, ox + 22, oy + 37, 9, 8, INK);
+  px(ctx, ox + 23, oy + 38, 7, 6, '#a855f7');
+  px(ctx, ox + 25, oy + 36, 3, 2, '#fde047');
 
-  px(ctx, ox + 28, oy + 39, 7, 6, INK);
-  px(ctx, ox + 29, oy + 40, 5, 4, '#22c55e'); // bolsa de semente rara
+  px(ctx, ox + 34, oy + 38, 9, 7, INK);
+  px(ctx, ox + 35, oy + 39, 7, 5, '#22c55e');
 
-  px(ctx, ox + 62, oy + 37, 12, 8, INK);
-  px(ctx, ox + 63, oy + 38, 10, 6, '#d97706'); // baú dourado
-  px(ctx, ox + 66, oy + 40, 4, 2, '#fef08a');
+  px(ctx, ox + W - 44, oy + 36, 16, 10, INK);
+  px(ctx, ox + W - 43, oy + 37, 14, 8, '#d97706');
+  px(ctx, ox + W - 38, oy + 39, 4, 3, '#fef08a');
 
-  // Lanterna pendurada brilhando
+  // Lanterna balançando na ponta da caravana
   const lanternSwing = Math.round(Math.sin(timeSec * 4) * 1.5);
-  px(ctx, ox + W - 11 + lanternSwing, oy + 26, 6, 8, INK);
-  px(ctx, ox + W - 10 + lanternSwing, oy + 27, 4, 6, '#fde047');
+  px(ctx, ox + W - 12 + lanternSwing, oy + 26, 7, 9, INK);
+  px(ctx, ox + W - 11 + lanternSwing, oy + 27, 5, 7, '#fde047');
 
-  // 3. Toldo Listrado Roxo & Dourado (8 listras)
-  px(ctx, ox + 6, oy + 10, W - 12, 16, INK);
-  const stripeCount = 8;
+  // 3. Toldo Listrado Roxo Real & Dourado (10 listras com franja)
+  px(ctx, ox + 6, oy + 8, W - 12, 17, INK);
+  const stripeCount = 10;
   const stripeW = Math.floor((W - 16) / stripeCount);
   for (let i = 0; i < stripeCount; i++) {
     const sx = ox + 8 + i * stripeW;
     const isPurple = i % 2 === 0;
-    px(ctx, sx, oy + 12, stripeW, 12, isPurple ? '#7e22ce' : '#facc15');
-    px(ctx, sx, oy + 12, stripeW, 3, isPurple ? '#a855f7' : '#fef08a');
-    // Franja arredondada na base do toldo
-    px(ctx, sx + 1, oy + 24, stripeW - 2, 3, isPurple ? '#581c87' : '#ca8a04');
+    px(ctx, sx, oy + 10, stripeW, 13, isPurple ? '#7e22ce' : '#facc15');
+    px(ctx, sx, oy + 10, stripeW, 3, isPurple ? '#a855f7' : '#fef08a');
+    px(ctx, sx + 1, oy + 23, stripeW - 2, 3, isPurple ? '#581c87' : '#ca8a04');
   }
 
-  // 4. Duas Rodas de Madeira Raiadas
-  const wheelCenters = [ox + 24, ox + W - 24];
+  // 4. Duas Grandes Rodas Raiadas de Madeira com Aro de Ferro
+  const wheelCenters = [ox + 30, ox + W - 30];
   wheelCenters.forEach((wx) => {
-    const wy = oy + 72;
-    px(ctx, wx - 10, wy - 10, 20, 20, INK);
-    px(ctx, wx - 8, wy - 8, 16, 16, '#5c2d10');
-    px(ctx, wx - 6, wy - 6, 12, 12, '#b4692e');
-    // Raios da roda e cubo central dourado
+    const wy = oy + 74;
+    px(ctx, wx - 11, wy - 11, 22, 22, INK);
+    px(ctx, wx - 9, wy - 9, 18, 18, '#475569');
+    px(ctx, wx - 7, wy - 7, 14, 14, '#b4692e');
     px(ctx, wx - 1, wy - 7, 2, 14, '#431f09');
     px(ctx, wx - 7, wy - 1, 14, 2, '#431f09');
     px(ctx, wx - 3, wy - 3, 6, 6, INK);
     px(ctx, wx - 2, wy - 2, 4, 4, '#facc15');
   });
 
-  // 5. Balão Flutuante com Ícone e Contador Regressivo (ex: "★ MERCADOR · 58s")
-  const floatY = oy - 6 + Math.sin(timeSec * 4.5) * 2;
-  const badgeW = 92;
+  // 5. Balão Flutuante com Contador Regressivo
+  const floatY = oy - 8 + Math.sin(timeSec * 4.5) * 2;
+  const badgeW = 98;
   const badgeX = ox + Math.floor((W - badgeW) / 2);
   const isUrgent = remainingSec <= 15;
 
   px(ctx, badgeX, floatY, badgeW, 16, INK);
-  px(
-    ctx,
-    badgeX + 1,
-    floatY + 1,
-    badgeW - 2,
-    14,
-    isUrgent ? '#ef4444' : '#facc15'
-  );
-  px(
-    ctx,
-    badgeX + 2,
-    floatY + 2,
-    badgeW - 4,
-    12,
-    isUrgent ? '#7f1d1d' : '#4c1d95'
-  );
+  px(ctx, badgeX + 1, floatY + 1, badgeW - 2, 14, isUrgent ? '#ef4444' : '#facc15');
+  px(ctx, badgeX + 2, floatY + 2, badgeW - 4, 12, isUrgent ? '#7f1d1d' : '#4c1d95');
 
-  // Setinha do balão apontando para a carroça
   px(ctx, ox + W / 2 - 3, floatY + 16, 6, 3, INK);
   px(ctx, ox + W / 2 - 2, floatY + 15, 4, 3, isUrgent ? '#ef4444' : '#facc15');
 
   ctx.fillStyle = hasOffersAvailable ? '#fef08a' : '#e2e8f0';
   ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(
-    `★ MERCADOR ${Math.ceil(remainingSec)}s`,
-    ox + W / 2,
-    floatY + 11
-  );
+  ctx.fillText(`★ MERCADOR ${Math.ceil(remainingSec)}s`, ox + W / 2, floatY + 11);
 }
 
 /**
@@ -2995,7 +3785,7 @@ export function drawScaredCrowFlight(
 // ============================================================================
 
 /**
- * Desenha a Entrada da Mina / Pedreira 32-Bit (3x3 tiles = 96x96px) no canto rochoso
+ * Desenha a Entrada da Mina / Pedreira 32-Bit (4x4 tiles = 128x128px) na encosta rochosa
  */
 export function drawMineEntrance(
   ctx: CanvasRenderingContext2D,
@@ -3006,66 +3796,96 @@ export function drawMineEntrance(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  const W = 3 * TILE_PX;
-  const H = 3 * TILE_PX;
+  const W = 4 * TILE_PX; // 128px
+  const H = 4 * TILE_PX; // 128px
 
-  // Sombra da encosta rochosa
-  px(ctx, ox + 4, oy + H - 14, W - 8, 12, 'rgba(15, 23, 42, 0.35)');
+  // Sombra da encosta montanhosa
+  px(ctx, ox + 4, oy + H - 16, W - 8, 14, 'rgba(15, 23, 42, 0.36)');
 
-  // Maciço rochoso em camadas 32-bit
-  px(ctx, ox + 4, oy + 12, W - 8, H - 22, INK);
-  px(ctx, ox + 6, oy + 14, W - 12, H - 26, '#475569');
-  px(ctx, ox + 10, oy + 6, W - 20, 22, INK);
-  px(ctx, ox + 12, oy + 8, W - 24, 18, '#64748b');
-  px(ctx, ox + 14, oy + 10, W - 28, 8, '#94a3b8');
+  // Maciço rochoso em camadas 32-bit com topo gramado e pedregulhos
+  px(ctx, ox + 4, oy + 20, W - 8, H - 30, INK);
+  px(ctx, ox + 6, oy + 22, W - 12, H - 34, '#475569');
+  px(ctx, ox + 12, oy + 8, W - 24, 30, INK);
+  px(ctx, ox + 14, oy + 10, W - 28, 26, '#64748b');
+  px(ctx, ox + 16, oy + 12, W - 32, 10, '#94a3b8');
+  // Vegetação alpina e musgo sobre o cume da montanha
+  px(ctx, ox + 16, oy + 6, W - 32, 8, INK);
+  px(ctx, ox + 18, oy + 8, W - 36, 5, '#15803d');
+  px(ctx, ox + 22, oy + 8, W - 44, 3, '#22c55e');
 
-  // Veios brilhantes de Cobre, Ferro e Ouro incrustados na rocha!
+  // Facetas de pedra cortada nas laterais
+  for (let ry = oy + 32; ry < oy + H - 20; ry += 14) {
+    px(ctx, ox + 10, ry, 14, 10, '#64748b');
+    px(ctx, ox + 12, ry, 10, 3, '#94a3b8');
+    px(ctx, ox + W - 24, ry + 4, 14, 10, '#334155');
+  }
+
+  // Veios brilhantes de Cobre, Ferro, Ouro e Esmeralda incrustados na rocha
   const glint = Math.floor(timeSec * 4) % 2 === 0;
-  px(ctx, ox + 12, oy + 26, 6, 5, '#c2410c');
-  px(ctx, ox + 14, oy + 27, 2, 2, glint ? '#fdba74' : '#fb923c');
-  px(ctx, ox + W - 20, oy + 22, 7, 5, '#ca8a04');
-  px(ctx, ox + W - 18, oy + 23, 3, 2, glint ? '#fef9c3' : '#facc15');
-  px(ctx, ox + 16, oy + 14, 5, 4, '#cbd5e1');
+  px(ctx, ox + 12, oy + 36, 8, 6, '#c2410c');
+  px(ctx, ox + 14, oy + 37, 3, 3, glint ? '#fdba74' : '#fb923c');
+  px(ctx, ox + W - 22, oy + 32, 9, 6, '#ca8a04');
+  px(ctx, ox + W - 20, oy + 33, 3, 3, glint ? '#fef9c3' : '#facc15');
+  px(ctx, ox + 14, oy + 66, 7, 6, '#10b981');
+  px(ctx, ox + 16, oy + 67, 2, 2, glint ? '#a7f3d0' : '#34d399');
 
-  // Portal de Madeira da Mina + Túnel Escuro
-  px(ctx, ox + 22, oy + 32, 52, 50, INK);
-  px(ctx, ox + 24, oy + 34, 48, 8, '#7c451c');
-  px(ctx, ox + 24, oy + 34, 48, 3, '#b86f30');
-  // Pilares laterais
-  px(ctx, ox + 24, oy + 42, 8, 40, '#7c451c');
-  px(ctx, ox + 26, oy + 42, 3, 40, '#a86530');
-  px(ctx, ox + 64, oy + 42, 8, 40, '#7c451c');
-  px(ctx, ox + 66, oy + 42, 3, 40, '#a86530');
-  // Interior escuro da galeria
-  px(ctx, ox + 32, oy + 42, 32, 40, '#0f172a');
-  px(ctx, ox + 36, oy + 46, 24, 34, '#020617');
+  // Portal de Toras de Madeira Reforçadas + Túnel Escuro
+  px(ctx, ox + 30, oy + 40, 68, 72, INK);
+  px(ctx, ox + 32, oy + 42, 64, 10, '#7c451c');
+  px(ctx, ox + 32, oy + 42, 64, 3, '#c77f3c');
+  // Pilares laterais com reforço diagonal
+  px(ctx, ox + 32, oy + 52, 10, 60, '#7c451c');
+  px(ctx, ox + 34, oy + 52, 4, 60, '#b86f30');
+  px(ctx, ox + 86, oy + 52, 10, 60, '#7c451c');
+  px(ctx, ox + 88, oy + 52, 4, 60, '#b86f30');
+  // Interior profundo da galeria
+  px(ctx, ox + 42, oy + 52, 44, 60, '#0f172a');
+  px(ctx, ox + 46, oy + 56, 36, 52, '#020617');
 
-  // Trilhos de vagoneta saindo do túnel
-  px(ctx, ox + 38, oy + 66, 3, 24, '#94a3b8');
-  px(ctx, ox + 55, oy + 66, 3, 24, '#94a3b8');
-  for (let ry = 70; ry <= 86; ry += 5) {
-    px(ctx, ox + 35, oy + ry, 26, 2, '#5c2d10');
+  // Trilhos de aço saindo do túnel
+  px(ctx, ox + 50, oy + 82, 3, 38, '#94a3b8');
+  px(ctx, ox + 75, oy + 82, 3, 38, '#94a3b8');
+  for (let ry = 86; ry <= 116; ry += 6) {
+    px(ctx, ox + 46, oy + ry, 36, 2, '#5c2d10');
   }
 
-  // Lanterna piscando na viga da mina
+  // Vagoneta carregada de minérios de ouro e ferro estacionada nos trilhos!
+  px(ctx, ox + 51, oy + 92, 26, 16, INK);
+  px(ctx, ox + 53, oy + 94, 22, 12, '#475569');
+  px(ctx, ox + 53, oy + 94, 22, 3, '#94a3b8');
+  px(ctx, ox + 55, oy + 89, 7, 5, '#facc15');
+  px(ctx, ox + 63, oy + 88, 6, 6, '#38bdf8');
+  px(ctx, ox + 69, oy + 90, 5, 4, '#ea580c');
+  px(ctx, ox + 54, oy + 106, 5, 5, INK);
+  px(ctx, ox + 69, oy + 106, 5, 5, INK);
+
+  // Barril de ferramentas e picareta apoiada ao lado esquerdo do portal
+  px(ctx, ox + 14, oy + 90, 14, 18, INK);
+  px(ctx, ox + 16, oy + 92, 10, 14, '#8c5024');
+  px(ctx, ox + 16, oy + 96, 10, 2, '#475569');
+  px(ctx, ox + 16, oy + 102, 10, 2, '#475569');
+
+  // Duas Lanternas de mineração piscando nas vigas
   const glow = Math.sin(timeSec * 6) > -0.3;
-  px(ctx, ox + 66, oy + 46, 6, 8, INK);
-  px(ctx, ox + 67, oy + 47, 4, 6, glow ? '#fde047' : '#f59e0b');
-  if (glow) {
-    px(ctx, ox + 64, oy + 44, 12, 12, 'rgba(250, 204, 21, 0.22)');
-  }
+  [ox + 33, ox + 88].forEach((lx) => {
+    px(ctx, lx, oy + 56, 7, 9, INK);
+    px(ctx, lx + 1, oy + 57, 5, 7, glow ? '#fde047' : '#f59e0b');
+    if (glow) {
+      px(ctx, lx - 3, oy + 53, 13, 15, 'rgba(250, 204, 21, 0.22)');
+    }
+  });
 
-  // Placa da Mina
-  px(ctx, ox + 24, oy + 18, 48, 12, INK);
-  px(ctx, ox + 25, oy + 19, 46, 10, '#fef3c7');
+  // Placa de madeira esculpida no topo do portal
+  px(ctx, ox + 36, oy + 22, 56, 14, INK);
+  px(ctx, ox + 37, oy + 23, 54, 12, '#fef3c7');
   ctx.fillStyle = '#4e2a12';
-  ctx.font = 'bold 7px "JetBrains Mono", monospace';
+  ctx.font = 'bold 7.5px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`MINA Nv.${pickaxeLevel}`, ox + W / 2, oy + 26.5);
+  ctx.fillText(`MINA Nv.${pickaxeLevel}`, ox + W / 2, oy + 31.5);
 }
 
 /**
- * Desenha o Píer de Pesca no Rio (3x2 tiles = 96x64px) avançando sobre a água
+ * Desenha o Píer de Pesca no Rio (4x3 tiles = 128x96px) avançando sobre a água
  */
 export function drawFishingPier(
   ctx: CanvasRenderingContext2D,
@@ -3075,76 +3895,102 @@ export function drawFishingPier(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  const W = 3 * TILE_PX;
-  const H = 2 * TILE_PX;
+  const W = 4 * TILE_PX; // 128px
+  const H = 3 * TILE_PX; // 96px
 
-  // Ondinhas de água ao redor das estacas
+  // Vitória-régia com flor rosa flutuando ao lado do píer
+  px(ctx, ox + 4, oy + 62, 14, 10, '#15803d');
+  px(ctx, ox + 6, oy + 63, 10, 7, '#22c55e');
+  px(ctx, ox + 9, oy + 64, 4, 4, '#f472b6');
+
+  // Ondinhas animadas na água ao redor das estacas
   const wave = Math.round(Math.sin(timeSec * 3.5) * 2);
-  px(ctx, ox + 10 + wave, oy + H - 6, 26, 2, '#bae6fd');
-  px(ctx, ox + 56 - wave, oy + H - 4, 28, 2, '#e0f2fe');
+  px(ctx, ox + 16 + wave, oy + H - 10, 32, 2, '#bae6fd');
+  px(ctx, ox + 74 - wave, oy + H - 8, 34, 2, '#e0f2fe');
 
-  // Estacas submersas
-  [12, 44, 76].forEach((pxOff) => {
-    px(ctx, ox + pxOff, oy + 36, 8, 24, INK);
-    px(ctx, ox + pxOff + 1, oy + 37, 6, 22, '#5c2d10');
+  // Estacas submersas grossas
+  [18, 58, 98].forEach((pxOff) => {
+    px(ctx, ox + pxOff, oy + 56, 10, 30, INK);
+    px(ctx, ox + pxOff + 2, oy + 57, 6, 28, '#5c2d10');
+    px(ctx, ox + pxOff + 2, oy + 76, 6, 8, '#0369a1'); // reflexo da água
   });
 
-  // Tablado de madeira do Píer
-  px(ctx, ox + 6, oy + 12, W - 12, 34, INK);
-  for (let py = 14; py < 44; py += 6) {
-    px(ctx, ox + 8, oy + py, W - 16, 5, py % 12 === 2 ? '#c47b39' : '#a86327');
-    px(ctx, ox + 8, oy + py, W - 16, 2, '#deb06d');
+  // Passarela de entrada ligando à margem superior
+  px(ctx, ox + 36, oy + 2, 56, 22, INK);
+  for (let py = 4; py < 22; py += 6) {
+    px(ctx, ox + 38, oy + py, 52, 5, '#b86f30');
+    px(ctx, ox + 38, oy + py, 52, 2, '#deb06d');
   }
 
-  // Pilares de amarração com corda
-  [8, W - 16].forEach((pxOff) => {
-    px(ctx, ox + pxOff, oy + 4, 8, 16, INK);
-    px(ctx, ox + pxOff + 1, oy + 5, 6, 14, '#7c451c');
-    px(ctx, ox + pxOff + 1, oy + 5, 6, 3, '#deb06d');
+  // Grande Tablado Principal do Píer em tábuas envelhecidas
+  px(ctx, ox + 10, oy + 20, W - 20, 44, INK);
+  for (let py = 22; py < 62; py += 7) {
+    px(ctx, ox + 12, oy + py, W - 24, 6, py % 14 === 8 ? '#c47b39' : '#a86327');
+    px(ctx, ox + 12, oy + py, W - 24, 2, '#deb06d');
+    // Preguinhos nas pontas das tábuas
+    px(ctx, ox + 15, oy + py + 2, 2, 2, '#4e260e');
+    px(ctx, ox + W - 17, oy + py + 2, 2, 2, '#4e260e');
+  }
+
+  // Pilares de amarração com corda náutica + poste de lanterna
+  [12, W - 22].forEach((pxOff) => {
+    px(ctx, ox + pxOff, oy + 10, 10, 20, INK);
+    px(ctx, ox + pxOff + 2, oy + 12, 6, 16, '#7c451c');
+    px(ctx, ox + pxOff + 2, oy + 12, 6, 3, '#deb06d');
+    px(ctx, ox + pxOff + 1, oy + 22, 8, 3, '#d6b676'); // corda enrolada
   });
 
-  // Balde de iscas e Vara de Pesca apoiada com linha e boia flutuando na água!
-  px(ctx, ox + 18, oy + 20, 10, 10, INK);
-  px(ctx, ox + 19, oy + 21, 8, 8, '#64748b');
-  px(ctx, ox + 20, oy + 22, 6, 3, '#38bdf8');
+  // Poste com lanterna marítima quente à esquerda
+  px(ctx, ox + 15, oy + 2, 4, 14, INK);
+  px(ctx, ox + 16, oy + 3, 2, 12, '#5c2d10');
+  px(ctx, ox + 19, oy + 4, 7, 9, INK);
+  px(ctx, ox + 20, oy + 5, 5, 7, '#fde047');
 
-  // Vara inclinada para a água
-  ctx.strokeStyle = '#451a03';
+  // Barril de iscas + Caixa de apetrechos + Banco de madeira
+  px(ctx, ox + 24, oy + 32, 13, 15, INK);
+  px(ctx, ox + 26, oy + 34, 9, 11, '#64748b');
+  px(ctx, ox + 27, oy + 35, 7, 4, '#38bdf8');
+
+  px(ctx, ox + 44, oy + 36, 26, 10, INK);
+  px(ctx, ox + 46, oy + 38, 22, 6, '#9c5a24');
+  px(ctx, ox + 46, oy + 38, 22, 2, '#deb06d');
+
+  // Vara de pesca de bambu inclinada sobre o rio com boia flutuando
+  ctx.strokeStyle = '#78350f';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(ox + 64, oy + 26);
-  ctx.lineTo(ox + 82, oy + 6);
+  ctx.moveTo(ox + 82, oy + 42);
+  ctx.lineTo(ox + 108, oy + 14);
   ctx.stroke();
 
-  // Linha de pesca e boia vermelha/branca subindo e descendo
-  const bobY = oy + 50 + Math.sin(timeSec * 4.5) * 2.5;
+  const bobY = oy + 78 + Math.sin(timeSec * 4.5) * 2.5;
   ctx.strokeStyle = 'rgba(255,255,255,0.75)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(ox + 82, oy + 6);
-  ctx.lineTo(ox + 82, bobY);
+  ctx.moveTo(ox + 108, oy + 14);
+  ctx.lineTo(ox + 108, bobY);
   ctx.stroke();
 
-  px(ctx, ox + 79, Math.round(bobY) - 3, 6, 6, INK);
-  px(ctx, ox + 80, Math.round(bobY) - 2, 4, 2, '#ef4444');
-  px(ctx, ox + 80, Math.round(bobY), 4, 2, '#ffffff');
+  px(ctx, ox + 105, Math.round(bobY) - 3, 6, 6, INK);
+  px(ctx, ox + 106, Math.round(bobY) - 2, 4, 2, '#ef4444');
+  px(ctx, ox + 106, Math.round(bobY), 4, 2, '#ffffff');
 
-  // Sombra de peixinho nadando perto do píer
-  const fishX = ox + 36 + Math.round(Math.sin(timeSec * 1.8) * 14);
-  px(ctx, fishX, oy + 52, 8, 3, 'rgba(15, 23, 42, 0.42)');
-  px(ctx, fishX - 2, oy + 51, 3, 5, 'rgba(15, 23, 42, 0.35)');
+  // Peixinhos nadando perto do píer
+  const fishX = ox + 46 + Math.round(Math.sin(timeSec * 1.8) * 18);
+  px(ctx, fishX, oy + 78, 9, 3, 'rgba(15, 23, 42, 0.42)');
+  px(ctx, fishX - 2, oy + 77, 3, 5, 'rgba(15, 23, 42, 0.35)');
 
-  // Plaquinha "PESCA"
-  px(ctx, ox + 28, oy + 2, 40, 11, INK);
-  px(ctx, ox + 29, oy + 3, 38, 9, '#0284c7');
+  // Plaquinha azul náutica "PÍER PESCA"
+  px(ctx, ox + 38, oy + 8, 52, 12, INK);
+  px(ctx, ox + 39, oy + 9, 50, 10, '#0284c7');
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 7px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('PÍER PESCA', ox + 48, oy + 10);
+  ctx.fillText('PÍER PESCA', ox + W / 2, oy + 16.5);
 }
 
 /**
- * Desenha a Oficina / Bancada de Automação 32-Bit (2x2 tiles = 64x64px)
+ * Desenha a Oficina & Forja de Automação 32-Bit (3x3 tiles = 96x96px)
  */
 export function drawWorkbenchBuilding(
   ctx: CanvasRenderingContext2D,
@@ -3154,45 +4000,69 @@ export function drawWorkbenchBuilding(
 ) {
   const ox = tx * TILE_PX;
   const oy = ty * TILE_PX;
-  const W = 2 * TILE_PX;
-  const H = 2 * TILE_PX;
+  const W = 3 * TILE_PX; // 96px
+  const H = 3 * TILE_PX; // 96px
 
-  px(ctx, ox + 4, oy + H - 10, W - 8, 8, 'rgba(20, 12, 8, 0.3)');
+  // Sombra e piso de pedra da oficina
+  px(ctx, ox + 4, oy + H - 14, W - 8, 12, 'rgba(20, 12, 8, 0.30)');
+  px(ctx, ox + 8, oy + 52, W - 16, H - 62, INK);
+  px(ctx, ox + 10, oy + 54, W - 20, H - 66, '#64748b');
 
-  // Telhadinho de cobertura da oficina
-  px(ctx, ox + 4, oy + 6, W - 8, 16, INK);
-  px(ctx, ox + 6, oy + 8, W - 12, 12, '#9a3412');
-  px(ctx, ox + 6, oy + 8, W - 12, 4, '#ea580c');
+  // Chaminé de pedra da forja no canto esquerdo
+  px(ctx, ox + 12, oy + 2, 16, 26, INK);
+  px(ctx, ox + 14, oy + 4, 12, 22, '#475569');
+  px(ctx, ox + 15, oy + 6, 10, 4, '#94a3b8');
+  // Fagulhas suaves da forja
+  const sparkRise = Math.floor((timeSec * 16) % 14);
+  px(ctx, ox + 18, oy - 2 - sparkRise, 3, 3, sparkRise % 2 === 0 ? '#fb923c' : '#fde047');
 
-  // Pilares de madeira
-  px(ctx, ox + 8, oy + 22, 6, 34, INK);
-  px(ctx, ox + 9, oy + 23, 4, 32, '#8a5026');
-  px(ctx, ox + W - 14, oy + 22, 6, 34, INK);
-  px(ctx, ox + W - 13, oy + 23, 4, 32, '#8a5026');
+  // Parede traseira de pedra e madeira + Forja acesa à esquerda
+  px(ctx, ox + 10, oy + 30, W - 20, 34, INK);
+  px(ctx, ox + 12, oy + 32, W - 24, 30, '#8c5024');
+  // Fornalha de tijolos acesa
+  px(ctx, ox + 14, oy + 38, 22, 22, INK);
+  px(ctx, ox + 16, oy + 40, 18, 18, '#475569');
+  px(ctx, ox + 18, oy + 46, 14, 10, '#ea580c');
+  const flick = Math.floor(timeSec * 12) % 2 === 0 ? 2 : 0;
+  px(ctx, ox + 20, oy + 48 - flick, 10, 6 + flick, '#fef08a');
 
-  // Bancada central com bigorna e lingotes de cobre/ouro
-  px(ctx, ox + 12, oy + 32, W - 24, 18, INK);
-  px(ctx, ox + 14, oy + 34, W - 28, 14, '#b86f30');
-  px(ctx, ox + 14, oy + 34, W - 28, 5, '#deb06d');
+  // Telhado escalonado 32-bit cobrindo a oficina
+  drawShingledRoof(ctx, ox + 4, oy + 10, W - 8, 24, '#9a3412');
+
+  // Pilares frontais de carvalho
+  px(ctx, ox + 8, oy + 34, 6, 48, INK);
+  px(ctx, ox + 9, oy + 35, 4, 46, '#8a5026');
+  px(ctx, ox + W - 14, oy + 34, 6, 48, INK);
+  px(ctx, ox + W - 13, oy + 35, 4, 46, '#8a5026');
+
+  // Grande Bancada de Carvalho com Bigorna, Projeto e Engrenagem Dourada
+  px(ctx, ox + 18, oy + 56, W - 36, 22, INK);
+  px(ctx, ox + 20, oy + 58, W - 40, 18, '#b86f30');
+  px(ctx, ox + 20, oy + 58, W - 40, 6, '#deb06d');
 
   // Bigorna de ferro sobre a bancada
-  px(ctx, ox + 18, oy + 28, 12, 7, INK);
-  px(ctx, ox + 19, oy + 29, 10, 5, '#475569');
-  px(ctx, ox + 20, oy + 29, 8, 2, '#cbd5e1');
+  px(ctx, ox + 24, oy + 50, 16, 9, INK);
+  px(ctx, ox + 25, oy + 51, 14, 7, '#475569');
+  px(ctx, ox + 26, oy + 51, 12, 3, '#cbd5e1');
 
-  // Engrenagem / Aspersor brilhando na bancada
+  // Pergaminho de projeto azul no centro
+  px(ctx, ox + 44, oy + 53, 12, 8, INK);
+  px(ctx, ox + 45, oy + 54, 10, 6, '#0284c7');
+  px(ctx, ox + 47, oy + 56, 6, 2, '#e0f2fe');
+
+  // Engrenagem / Aspersor de ouro brilhando na bancada
   const sparkle = Math.floor(timeSec * 5) % 2 === 0;
-  px(ctx, ox + 36, oy + 28, 10, 8, INK);
-  px(ctx, ox + 37, oy + 29, 8, 6, '#ca8a04');
-  px(ctx, ox + 39, oy + 30, 4, 3, sparkle ? '#fef9c3' : '#facc15');
+  px(ctx, ox + 60, oy + 50, 13, 10, INK);
+  px(ctx, ox + 61, oy + 51, 11, 8, '#ca8a04');
+  px(ctx, ox + 64, oy + 53, 5, 4, sparkle ? '#fef9c3' : '#facc15');
 
-  // Placa "OFICINA"
-  px(ctx, ox + 10, oy + 10, W - 20, 10, INK);
-  px(ctx, ox + 11, oy + 11, W - 22, 8, '#fef3c7');
+  // Placa "OFICINA" no frontão do telhado
+  px(ctx, ox + 24, oy + 16, 48, 12, INK);
+  px(ctx, ox + 25, oy + 17, 46, 10, '#fef3c7');
   ctx.fillStyle = '#4e2a12';
-  ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
+  ctx.font = 'bold 7px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('OFICINA', ox + W / 2, oy + 17.5);
+  ctx.fillText('OFICINA', ox + W / 2, oy + 24.5);
 }
 
 /**
@@ -3235,13 +4105,17 @@ export function drawAutoFeederHopper(
   tx: number,
   ty: number
 ) {
-  const ox = tx * TILE_PX + 8;
-  const oy = ty * TILE_PX + 8;
-  px(ctx, ox, oy, 16, 14, INK);
-  px(ctx, ox + 1, oy + 1, 14, 12, '#475569');
-  px(ctx, ox + 2, oy + 2, 12, 4, '#94a3b8');
-  px(ctx, ox + 3, oy + 7, 10, 4, '#facc15');
-  px(ctx, ox + 1, oy + 12, 14, 2, '#9a5824');
+  const ox = tx * TILE_PX + 10;
+  const oy = ty * TILE_PX + 10;
+  // Telhadinho cônico metálico + funil com visor de grãos dourados
+  px(ctx, ox - 2, oy - 4, 22, 6, INK);
+  px(ctx, ox, oy - 2, 18, 3, '#94a3b8');
+  px(ctx, ox, oy + 2, 18, 16, INK);
+  px(ctx, ox + 2, oy + 4, 14, 12, '#475569');
+  px(ctx, ox + 3, oy + 4, 4, 12, '#cbd5e1');
+  px(ctx, ox + 4, oy + 9, 10, 5, '#facc15');
+  px(ctx, ox + 5, oy + 9, 8, 2, '#fef08a');
+  px(ctx, ox + 1, oy + 16, 16, 3, '#9a5824');
 }
 
 

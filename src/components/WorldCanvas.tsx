@@ -25,6 +25,10 @@ import {
 import { getCalendarInfo } from '../initialState';
 import {
   GeneratedWorld,
+  MERCHANT_H,
+  MERCHANT_SPAWN_TX,
+  MERCHANT_SPAWN_TY,
+  MERCHANT_W,
   PIXEL_SCALE,
   TILE_PX,
   WORLD_COLS,
@@ -230,12 +234,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     onHoverCaptionChangeRef.current?.(text);
   }, [hoverInfo]);
 
-  const clampZoom = (val: number) => Math.max(0.25, Math.min(2.2, Number(val.toFixed(2))));
+  const clampZoom = (val: number) => Math.max(0.18, Math.min(2.2, Number(val.toFixed(2))));
 
   const handleFitWholeWorld = () => {
     const canvas = canvasRef.current;
     if (!canvas) {
-      setZoom(0.45);
+      setZoom(0.38);
       return;
     }
     const fitW = canvas.clientWidth / (WORLD_COLS * TILE_PX * PIXEL_SCALE);
@@ -256,12 +260,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
   // Agentes físicos dos funcionários contratados que caminham até o local exato da tarefa
   const staffAgentsRef = useRef<Record<StaffId, StaffAgent>>({
     farmer: {
-      x: 10.5,
-      y: 9.2,
-      homeX: 10.5,
-      homeY: 9.2,
-      targetX: 10.5,
-      targetY: 9.2,
+      x: 19.5,
+      y: 12.2,
+      homeX: 19.5,
+      homeY: 12.2,
+      targetX: 19.5,
+      targetY: 12.2,
       dir: 'down',
       isMoving: false,
       actionType: 'idle',
@@ -273,12 +277,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       label: 'Tonho',
     },
     harvester: {
-      x: 6.6,
-      y: 11.5,
-      homeX: 6.6,
-      homeY: 11.5,
-      targetX: 6.6,
-      targetY: 11.5,
+      x: 13.5,
+      y: 15.5,
+      homeX: 13.5,
+      homeY: 15.5,
+      targetX: 13.5,
+      targetY: 15.5,
       dir: 'left',
       isMoving: false,
       actionType: 'idle',
@@ -290,12 +294,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       label: 'Marina',
     },
     rancher: {
-      x: 24.5,
-      y: 11.5,
-      homeX: 24.5,
-      homeY: 11.5,
-      targetX: 24.5,
-      targetY: 11.5,
+      x: 38.5,
+      y: 15.5,
+      homeX: 38.5,
+      homeY: 15.5,
+      targetX: 38.5,
+      targetY: 15.5,
       dir: 'down',
       isMoving: false,
       actionType: 'idle',
@@ -307,12 +311,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       label: 'Chico',
     },
     merchant: {
-      x: 19.5,
-      y: 5.8,
-      homeX: 19.5,
-      homeY: 5.8,
-      targetX: 19.5,
-      targetY: 5.8,
+      x: 27.0,
+      y: 7.2,
+      homeX: 27.0,
+      homeY: 7.2,
+      targetX: 27.0,
+      targetY: 7.2,
       dir: 'down',
       isMoving: false,
       actionType: 'idle',
@@ -325,7 +329,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     },
   });
 
-  // Resetar posição ao trocar de mundo
+  // Resetar posição ao trocar de mundo e sincronizar bases dos funcionários com os prédios do mapa
   useEffect(() => {
     playerRef.current.x = world.spawnX;
     playerRef.current.y = world.spawnY;
@@ -336,12 +340,37 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     sleepCutsceneRef.current.windowsLit = false;
     sleepCutsceneRef.current.farmerAlpha = 1;
     sleepCutsceneRef.current.farmerHidden = false;
+
+    const bin = world.buildings.find((b) => b.id === 'shipping_bin');
+    const windmill = world.buildings.find((b) => b.id === 'windmill');
+    const chickenPen = world.buildings.find((b) => b.id === 'pen_chicken');
+    const firstLot = world.lotBounds[0];
+
+    const homes: Record<StaffId, { x: number; y: number }> = {
+      farmer: firstLot ? { x: firstLot.tx + 3.5, y: firstLot.ty + 1.5 } : { x: 19.5, y: 12.2 },
+      harvester: windmill
+        ? { x: windmill.tx + windmill.w + 0.6, y: windmill.ty + windmill.h + 0.5 }
+        : { x: 13.5, y: 15.5 },
+      rancher: chickenPen
+        ? { x: chickenPen.tx + chickenPen.w + 0.6, y: chickenPen.ty + chickenPen.h + 0.5 }
+        : { x: 38.5, y: 15.5 },
+      merchant: bin ? { x: bin.tx + bin.w * 0.5, y: bin.ty + bin.h + 1.2 } : { x: 27.0, y: 7.2 },
+    };
+    (['farmer', 'harvester', 'rancher', 'merchant'] as StaffId[]).forEach((sId) => {
+      const ag = staffAgentsRef.current[sId];
+      ag.homeX = homes[sId].x;
+      ag.homeY = homes[sId].y;
+      ag.x = homes[sId].x;
+      ag.y = homes[sId].y;
+      ag.targetX = homes[sId].x;
+      ag.targetY = homes[sId].y;
+    });
   }, [world]);
 
   // Disparar a sequência cinematográfica de dormir (andar até a porta -> abrir e entrar -> anoitecer/amanhecer -> sair de manhã)
   useEffect(() => {
     if (!sleepSequenceId) return;
-    const fh = worldRef.current.buildings.find((b) => b.id === 'farmhouse') || { tx: 10, ty: 2 };
+    const fh = worldRef.current.buildings.find((b) => b.id === 'farmhouse') || { tx: 16, ty: 2 };
     const doorX = fh.tx + 117 / TILE_PX;
     const porchY = fh.ty + 3.85;
     const dist = Math.hypot(doorX - playerRef.current.x, porchY - playerRef.current.y);
@@ -515,23 +544,22 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
     // Prioridade 2 no Hover: Carroça do Mercador Viajante na estrada superior
     const merch = st.dynamicEvents?.merchant;
-    if (
-      merch &&
-      merch.active &&
-      tx >= merch.tx &&
-      tx < merch.tx + merch.w &&
-      ty >= merch.ty &&
-      ty < merch.ty + merch.h
-    ) {
-      const availableCount = merch.offers.filter((o) => !o.purchased).length;
-      return {
-        title: `Caravana do Mercador Viajante (${Math.ceil(merch.remainingSec)}s restantes)`,
-        subtitle: `Clique para negociar (${availableCount}/3 ofertas disponíveis: Semente Rara, Adubo Alquímico +50% Solo e Compra 2x!)`,
-        tx: merch.tx,
-        ty: merch.ty,
-        w: merch.w,
-        h: merch.h,
-      };
+    if (merch && merch.active) {
+      const mTx = MERCHANT_SPAWN_TX;
+      const mTy = MERCHANT_SPAWN_TY;
+      const mW = MERCHANT_W;
+      const mH = MERCHANT_H;
+      if (tx >= mTx && tx < mTx + mW && ty >= mTy && ty < mTy + mH) {
+        const availableCount = merch.offers.filter((o) => !o.purchased).length;
+        return {
+          title: `Caravana do Mercador Viajante (${Math.ceil(merch.remainingSec)}s restantes)`,
+          subtitle: `Clique para negociar (${availableCount}/3 ofertas disponíveis: Semente Rara, Adubo Alquímico +50% Solo e Compra 2x!)`,
+          tx: mTx,
+          ty: mTy,
+          w: mW,
+          h: mH,
+        };
+      }
     }
 
     // Prioridade 2.5 no Hover: Poste ou Espantalho Guardião ao lado da horta inicial
@@ -733,14 +761,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     if (
       merch &&
       merch.active &&
-      worldTileX >= merch.tx - 0.35 &&
-      worldTileX <= merch.tx + merch.w + 0.35 &&
-      worldTileY >= merch.ty - 0.35 &&
-      worldTileY <= merch.ty + merch.h + 0.35
+      worldTileX >= MERCHANT_SPAWN_TX - 0.35 &&
+      worldTileX <= MERCHANT_SPAWN_TX + MERCHANT_W + 0.35 &&
+      worldTileY >= MERCHANT_SPAWN_TY - 0.35 &&
+      worldTileY <= MERCHANT_SPAWN_TY + MERCHANT_H + 0.35
     ) {
       isPointerDownRef.current = false;
-      playerRef.current.targetX = merch.tx + merch.w / 2;
-      playerRef.current.targetY = Math.min(WORLD_ROWS - 2, merch.ty + merch.h + 0.4);
+      playerRef.current.targetX = MERCHANT_SPAWN_TX + MERCHANT_W / 2;
+      playerRef.current.targetY = Math.min(WORLD_ROWS - 2, MERCHANT_SPAWN_TY + MERCHANT_H + 0.4);
       onMerchantClick(e.clientX, e.clientY);
       return;
     }
@@ -848,10 +876,11 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     let lastTime = performance.now();
 
     const butterflies = [
-      { bx: 6.5, by: 10.2, color: '#ffffff', speed: 0.7 },
-      { bx: 17.5, by: 13.8, color: '#fde047', speed: 0.9 },
-      { bx: 26.2, by: 6.1, color: '#f9a8d4', speed: 0.8 },
-      { bx: 11.4, by: 18.2, color: '#93c5fd', speed: 0.6 },
+      { bx: 5.5, by: 16.5, color: '#ffffff', speed: 0.7 },
+      { bx: 20.5, by: 15.0, color: '#fde047', speed: 0.9 },
+      { bx: 35.5, by: 9.2, color: '#f9a8d4', speed: 0.8 },
+      { bx: 21.4, by: 24.6, color: '#93c5fd', speed: 0.6 },
+      { bx: 42.5, by: 23.2, color: '#fde047', speed: 0.75 },
     ];
 
     // Localiza a próxima tarefa real para cada funcionário contratado caminhar até lá
@@ -1082,7 +1111,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       const w = worldRef.current;
       const p = playerRef.current;
       const sc = sleepCutsceneRef.current;
-      const fh = w.buildings.find((b) => b.id === 'farmhouse') || { tx: 10, ty: 2, w: 6, h: 4 };
+      const fh = w.buildings.find((b) => b.id === 'farmhouse') || { tx: 16, ty: 2, w: 6, h: 4 };
       const fhDoorX = fh.tx + 117 / TILE_PX;
       const fhPorchY = fh.ty + 3.85;
       const fhInsideY = fh.ty + 3.05;
@@ -1549,7 +1578,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         } else if (b.id === 'tractor_garage') {
           drawTractorGarage(ctx, b.tx, b.ty, st.tractorLevel);
         } else if (b.id === 'mine_entrance') {
-          drawMineEntrance(ctx, b.tx, b.ty, st.miningProgress?.pickaxeLevel || 1, timeSec);
+          drawMineEntrance(ctx, b.tx, b.ty, timeSec, st.miningProgress?.pickaxeLevel || 1);
         } else if (b.id === 'workbench') {
           drawWorkbenchBuilding(ctx, b.tx, b.ty, timeSec);
         } else if (b.id === 'fishing_pier') {
@@ -1565,7 +1594,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             Boolean(mac.activeRecipeId),
             Boolean(mac.readyOutputId),
             timeSec,
-            mac.progress
+            mac.progress,
+            b.w,
+            b.h
           );
         } else if (b.groveType) {
           const grove = st.groves?.[b.groveType] || {
@@ -1584,7 +1615,9 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             grove.level || 1,
             grove.readyProducts || 0,
             grove.progress || 0,
-            timeSec
+            timeSec,
+            b.w,
+            b.h
           );
         } else if (b.animalType) {
           const pen = st.animalPens[b.animalType];
@@ -1615,8 +1648,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       if (activeMerchant && activeMerchant.active) {
         drawTravelingMerchantCart(
           ctx,
-          activeMerchant.tx,
-          activeMerchant.ty,
+          MERCHANT_SPAWN_TX,
+          MERCHANT_SPAWN_TY,
           activeMerchant.remainingSec,
           timeSec,
           activeMerchant.offers.some((o) => !o.purchased)

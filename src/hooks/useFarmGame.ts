@@ -1583,8 +1583,15 @@ export function useFarmGame() {
         }
 
         const activeCrowsCount = state.dynamicEvents?.crows?.length || 0;
+        const scProp = generatedWorld.props.find((pr) => pr.type === 'scarecrow');
         sound.playUpgrade();
-        spawnConstructionAnim(12, 10, 1, 1, 'Instalando Espantalho Guardião');
+        spawnConstructionAnim(
+          scProp ? scProp.tx : 19,
+          scProp ? scProp.ty : 14,
+          1,
+          1,
+          'Instalando Espantalho Guardião'
+        );
         triggerPlayerAction('build', 'Instalando Espantalho');
         spawnFloatingText(
           'Espantalho Guardião Instalado!',

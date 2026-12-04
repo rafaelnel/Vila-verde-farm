@@ -34,7 +34,13 @@ import {
   pickRandomWeather,
   saveGameToSlot,
 } from '../initialState';
-import { GeneratedWorld } from './worldMap';
+import {
+  GeneratedWorld,
+  MERCHANT_H,
+  MERCHANT_SPAWN_TX,
+  MERCHANT_SPAWN_TY,
+  MERCHANT_W,
+} from './worldMap';
 
 export function addXpAndCoins(
   prev: GameState,
@@ -615,10 +621,10 @@ export function stepDaySimulationTick(
       active: true,
       spawnedDay: prev.day,
       remainingSec: 60,
-      tx: 28,
-      ty: 2,
-      w: 3,
-      h: 3,
+      tx: MERCHANT_SPAWN_TX,
+      ty: MERCHANT_SPAWN_TY,
+      w: MERCHANT_W,
+      h: MERCHANT_H,
       offers: generateMerchantOffers(prev.day, nextLevel),
     };
     nextDyn.lastMerchantDaySpawned = prev.day;
@@ -639,6 +645,10 @@ export function stepDaySimulationTick(
       }, 0);
     } else {
       nextDyn.merchant.remainingSec = nextRem;
+      nextDyn.merchant.tx = MERCHANT_SPAWN_TX;
+      nextDyn.merchant.ty = MERCHANT_SPAWN_TY;
+      nextDyn.merchant.w = MERCHANT_W;
+      nextDyn.merchant.h = MERCHANT_H;
     }
   }
 
