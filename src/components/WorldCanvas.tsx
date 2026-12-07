@@ -24,6 +24,8 @@ import {
 } from '../types';
 import { getCalendarInfo } from '../initialState';
 import {
+  EXIT_ROAD_TY_END,
+  EXIT_ROAD_TY_START,
   GeneratedWorld,
   MERCHANT_H,
   MERCHANT_SPAWN_TX,
@@ -41,6 +43,7 @@ import {
   drawAutoFeederHopper,
   drawButterfly,
   drawConstructionScaffolding,
+  drawFarmGate,
   drawFarmPlot,
   drawFarmhouse,
   drawFieldCrow,
@@ -57,6 +60,7 @@ import {
   drawShippingBin,
   drawSprinklerOnPlot,
   drawStoneWell,
+  drawSundayPickupTruck,
   drawTractorGarage,
   drawTravelingMerchantCart,
   drawWorkbenchBuilding,
@@ -138,9 +142,18 @@ function isPointBlocked(
     return true;
   }
 
-  // Colisão sólida com todas as construções da fazenda
+  // Colisão sólida com todas as construções da fazenda (a Porteira mantém a estrada aberta no meio!)
   for (let i = 0; i < w.buildings.length; i++) {
     const b = w.buildings[i];
+    if (b.id === 'farm_gate') {
+      const inGateX = x > b.tx + 0.1 && x < b.tx + b.w - 0.1;
+      const inNorthPost = y > b.ty + 0.1 && y < b.ty + 0.95;
+      const inSouthPost = y > b.ty + 3.05 && y < b.ty + 3.95;
+      if (inGateX && (inNorthPost || inSouthPost)) {
+        return true;
+      }
+      continue;
+    }
     if (
       x > b.tx - 0.12 &&
       x < b.tx + b.w + 0.12 &&
@@ -855,6 +868,18 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
         const calNow = getCalendarInfo(st.day);
         subtitle = `Pescar no Rio (${calNow.seasonName}) — Mini-game de barra! Venda, entregue pedidos ou presenteie moradores (+❤)`;
       }
+      if (bld.id === 'sunday_truck') {
+        const calNow = getCalendarInfo(st.day);
+        subtitle =
+          calNow.dayOfWeekIndex === 6
+            ? '★ HOJE É DOMINGO! Clique para levar sua safra à Feira de Domingo (+40% a +65% de lucro!)'
+            : calNow.daysUntilSunday === 1
+            ? 'Amanhã é Domingo! Clique para ver os destaques e ofertas da próxima Feira'
+            : `Feira de Domingo em ${calNow.daysUntilSunday} dias · Clique para ver os destaques da Feira`;
+      }
+      if (bld.id === 'farm_gate') {
+        subtitle = 'Estrada de terra que sai da fazenda rumo à cidade e à Feira de Domingo';
+      }
       if (bld.machineType) {
         const mac = st.machines[bld.machineType];
         subtitle = !mac.unlocked
@@ -990,6 +1015,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     // 2. Checar se clicou em algum prédio/estrutura interativa
     const bld = findBuildingAt(tx, ty);
     if (bld) {
+      if (bld.id === 'farm_gate') {
+        if (!isPointBlocked(worldTileX, worldTileY, worldRef.current, stateRef.current)) {
+          setWalkTarget(worldTileX, worldTileY);
+        }
+        return;
+      }
       const destX = bld.tx + bld.w / 2;
       const destY =
         bld.id === 'fishing_pier'
@@ -1083,11 +1114,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     let lastTime = performance.now();
 
     const butterflies = [
-      { bx: 5.5, by: 16.5, color: '#ffffff', speed: 0.7 },
-      { bx: 20.5, by: 15.0, color: '#fde047', speed: 0.9 },
-      { bx: 35.5, by: 9.2, color: '#f9a8d4', speed: 0.8 },
-      { bx: 21.4, by: 24.6, color: '#93c5fd', speed: 0.6 },
-      { bx: 42.5, by: 23.2, color: '#fde047', speed: 0.75 },
+      { bx: 9.5, by: 19.5, color: '#ffffff', speed: 0.7 },
+      { bx: 24.5, by: 18.0, color: '#fde047', speed: 0.9 },
+      { bx: 39.5, by: 12.2, color: '#f9a8d4', speed: 0.8 },
+      { bx: 25.4, by: 27.6, color: '#93c5fd', speed: 0.6 },
+      { bx: 46.5, by: 26.2, color: '#fde047', speed: 0.75 },
+      { bx: 55.5, by: 10.6, color: '#fca5a5', speed: 0.85 },
     ];
 
     // Localiza a próxima tarefa real para cada funcionário contratado caminhar até lá
@@ -1670,10 +1702,57 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       ctx.scale(scale, scale);
       ctx.translate(-Math.round(cameraRef.current.x), -Math.round(cameraRef.current.y));
 
-      // 4. Desenhar Terreno Base
+      // 4. Desenhar Terreno Base + Extensão Contínua da Estrada de Terra e Floresta até o limite da tela!
+      const minVisTx = Math.floor(cameraRef.current.x / TILE_PX) - 2;
+      const maxVisTx = Math.ceil((cameraRef.current.x + visibleWorldW) / TILE_PX) + 2;
+      const minVisTy = Math.floor(cameraRef.current.y / TILE_PX) - 2;
+      const maxVisTy = Math.ceil((cameraRef.current.y + visibleWorldH) / TILE_PX) + 2;
+
+      // Estender chão, rio e a estrada de terra de saída caso o zoom revele áreas além dos limites do grid
+      for (let ty = minVisTy; ty <= maxVisTy; ty++) {
+        for (let tx = minVisTx; tx <= maxVisTx; tx++) {
+          if (tx >= 0 && tx < WORLD_COLS && ty >= 0 && ty < WORLD_ROWS) continue;
+          const isRiverOut = ty >= WORLD_ROWS - 6;
+          const isExitRoadOut =
+            tx >= WORLD_COLS && ty >= EXIT_ROAD_TY_START && ty <= EXIT_ROAD_TY_END;
+          const outTile = isRiverOut ? 'water' : isExitRoadOut ? 'dirt' : 'grass';
+          const outNoise = Math.abs(Math.sin(tx * 12.9898 + ty * 78.233)) % 1;
+          drawGroundTile(ctx, tx, ty, outTile, outNoise, w.tiles, timeSec);
+        }
+      }
+
       for (let ty = 0; ty < WORLD_ROWS; ty++) {
         for (let tx = 0; tx < WORLD_COLS; tx++) {
           drawGroundTile(ctx, tx, ty, w.tiles[ty][tx], w.tileNoise[ty][tx], w.tiles, timeSec);
+        }
+      }
+
+      // Árvores contínuas fora dos limites do grid quando o zoom afasta muito (mantendo a estrada e a margem sul da água livres)
+      for (let ty = minVisTy; ty <= maxVisTy; ty++) {
+        if (ty >= WORLD_ROWS - 11) continue;
+        for (let tx = minVisTx; tx <= maxVisTx; tx++) {
+          if (tx >= 0 && tx < WORLD_COLS && ty >= 0 && ty < WORLD_ROWS) continue;
+          if (
+            tx >= WORLD_COLS &&
+            ty >= EXIT_ROAD_TY_START - 1 &&
+            ty <= EXIT_ROAD_TY_END + 1
+          ) {
+            continue;
+          }
+          if ((tx + ty * 2) % 2 === 0) {
+            const hash = Math.abs(tx * 31 + ty * 17 + w.seed) % 10;
+            const treeKind =
+              w.biome === 'blossom'
+                ? hash < 6
+                  ? 'cherry_tree'
+                  : 'oak_tree'
+                : hash < 5
+                ? 'pine_tree'
+                : hash < 9
+                ? 'oak_tree'
+                : 'cherry_tree';
+            drawWorldProp(ctx, tx, ty, treeKind, hash % 3, timeSec, st.world.fenceColor, false);
+          }
         }
       }
 
@@ -1772,9 +1851,12 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       const barnFillRatio = totalInvRef.current / Math.max(1, stDef.barnCapacity);
       const siloFillRatio = siloOcc.total / Math.max(1, stDef.siloCapacity);
 
+      const calNowRender = getCalendarInfo(st.day);
+      const isSundayRender = calNowRender.dayOfWeekIndex === 6;
+      const isNightRender = st.hour >= 19 || st.hour < 5.5;
+
       w.buildings.forEach((b) => {
         if (b.id === 'farmhouse') {
-          const isNightHours = st.hour >= 19 || st.hour < 5.5;
           drawFarmhouse(
             ctx,
             b.tx,
@@ -1782,7 +1864,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             st.world.wallColor,
             st.world.roofColor,
             sc.active ? sc.doorOpen : 0,
-            sc.active ? sc.windowsLit : isNightHours,
+            sc.active ? sc.windowsLit : isNightRender,
             sc.active && sc.phase === 'night_pass' && sc.phaseTime < 2.25 ? sc.phaseTime : 0
           );
         } else if (b.id === 'mailbox') {
@@ -1805,6 +1887,18 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
           drawStoneWell(ctx, b.tx, b.ty);
         } else if (b.id === 'market_stall') {
           drawMarketStall(ctx, b.tx, b.ty);
+        } else if (b.id === 'sunday_truck') {
+          drawSundayPickupTruck(ctx, b.tx, b.ty, isSundayRender, timeSec, isNightRender);
+        } else if (b.id === 'farm_gate') {
+          drawFarmGate(
+            ctx,
+            b.tx,
+            b.ty,
+            timeSec,
+            st.world.fenceColor,
+            isSundayRender,
+            isNightRender
+          );
         } else if (b.id === 'tractor_garage') {
           drawTractorGarage(ctx, b.tx, b.ty, st.tractorLevel);
         } else if (b.id === 'mine_entrance') {

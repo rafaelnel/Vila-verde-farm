@@ -27,6 +27,7 @@ import { HouseCustomizeModal } from './modals/HouseCustomizeModal';
 import { SettingsModal } from './modals/SettingsModal';
 import { MerchantModal } from './modals/MerchantModal';
 import { SleepModal } from './modals/SleepModal';
+import { SundayFairModal, SundayFairOfferId } from './modals/SundayFairModal';
 import { Home, Moon, X } from 'lucide-react';
 
 export type ModalTab = ActiveModal;
@@ -64,6 +65,9 @@ interface GameModalsProps {
   onCollectGrove: (groveType: GroveType) => void;
   onCompleteOrder: (orderId: string) => void;
   onMerchantDeal: (offerId: string) => void;
+  onSundayFairSell: (productId: ProductId, amount: number | 'all') => void;
+  onSundayFairSellAll: () => void;
+  onSundayFairBuyOffer: (offerId: SundayFairOfferId) => void;
   onSleepUntilMorning: () => void;
   onManualSave: () => void;
   onSaveAndExitToHome: () => void;
@@ -104,6 +108,10 @@ const STATIC_HEADERS: Partial<Record<GameModalTab, { title: string; subtitle: st
   merchant: {
     title: 'Caravana do Mercador Viajante',
     subtitle: 'Ofertas exóticas por 60 segundos na estrada superior da fazenda',
+  },
+  sunday_fair: {
+    title: 'Caminhonete · Feira de Domingo',
+    subtitle: 'Venda sua safra com até +65% de lucro e aproveite bancas exclusivas aos Domingos',
   },
   sleep: {
     title: 'Descansar até o Amanhecer (06:00)',
@@ -223,6 +231,9 @@ export const GameModals: React.FC<GameModalsProps> = ({
   onCollectGrove,
   onCompleteOrder,
   onMerchantDeal,
+  onSundayFairSell,
+  onSundayFairSellAll,
+  onSundayFairBuyOffer,
   onSleepUntilMorning,
   onManualSave,
   onSaveAndExitToHome,
@@ -458,6 +469,15 @@ export const GameModals: React.FC<GameModalsProps> = ({
               state={state}
               onMerchantDeal={onMerchantDeal}
               onClose={onClose}
+            />
+          )}
+
+          {activeModal === 'sunday_fair' && (
+            <SundayFairModal
+              state={state}
+              onSellFairProduct={onSundayFairSell}
+              onSellAllFair={onSundayFairSellAll}
+              onBuyFairOffer={onSundayFairBuyOffer}
             />
           )}
 

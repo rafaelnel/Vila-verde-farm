@@ -4150,4 +4150,359 @@ export function drawAutoFeederHopper(
   px(ctx, ox + 1, oy + 16, 16, 3, '#9a5824');
 }
 
+/**
+ * Desenha a Porteira Rústica de Madeira da Fazenda atravessando a estrada de terra (2x4 tiles = 64x128 px).
+ * Possui mourões grossos de aroeira com base de pedra, folhas abertas da porteira com dobradiças de ferro,
+ * lanternas rurais e bandeirinhas festivas aos Domingos!
+ */
+export function drawFarmGate(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  timeSec: number,
+  fenceColor = '#9c5a24',
+  isSunday = false,
+  isNight = false
+) {
+  const ox = tx * TILE_PX;
+  const oy = ty * TILE_PX;
+  const fBase = fenceColor || '#9c5a24';
+  const fLight = shadeHex(fBase, 1.24);
+  const fHighlight = shadeHex(fBase, 1.42);
+  const fDark = shadeHex(fBase, 0.72);
+
+  // Marcas de pneu sutis na estrada de terra passando pela porteira (ty+1 e ty+2 -> oy+32..oy+96)
+  px(ctx, ox - 8, oy + 44, 80, 4, 'rgba(92, 52, 22, 0.28)');
+  px(ctx, ox - 8, oy + 80, 80, 4, 'rgba(92, 52, 22, 0.28)');
+  px(ctx, ox + 2, oy + 46, 60, 2, 'rgba(255, 228, 176, 0.16)');
+  px(ctx, ox + 2, oy + 82, 60, 2, 'rgba(255, 228, 176, 0.16)');
+
+  // --- MOURÃO NORTE (Topo da porteira: oy+6..oy+34) ---
+  // Base de pedra rústica
+  px(ctx, ox + 5, oy + 26, 22, 10, INK);
+  px(ctx, ox + 7, oy + 27, 18, 8, '#64748b');
+  px(ctx, ox + 8, oy + 27, 12, 4, '#94a3b8');
+  px(ctx, ox + 10, oy + 27, 5, 2, '#cbd5e1');
+  // Mourão grosso de madeira
+  px(ctx, ox + 9, oy - 6, 14, 34, INK);
+  px(ctx, ox + 10, oy - 5, 12, 32, fBase);
+  px(ctx, ox + 11, oy - 5, 4, 31, fLight);
+  px(ctx, ox + 18, oy - 5, 3, 31, fDark);
+  // Chapéu/topo do mourão + abraçadeira de ferro
+  px(ctx, ox + 7, oy - 9, 18, 5, INK);
+  px(ctx, ox + 8, oy - 8, 16, 3, fHighlight);
+  px(ctx, ox + 10, oy + 14, 12, 3, '#334155');
+  px(ctx, ox + 11, oy + 15, 3, 1, '#94a3b8');
+
+  // Folha Norte da Porteira (aberta para o lado de fora da estrada, com travessa diagonal em X)
+  px(ctx, ox + 22, oy + 11, 34, 21, INK);
+  px(ctx, ox + 23, oy + 12, 32, 4, fLight);
+  px(ctx, ox + 23, oy + 16, 32, 3, fDark);
+  px(ctx, ox + 23, oy + 20, 32, 4, fBase);
+  px(ctx, ox + 23, oy + 24, 32, 3, fDark);
+  px(ctx, ox + 23, oy + 28, 32, 3, fBase);
+  // Travessas verticais e diagonal da folha norte
+  px(ctx, ox + 24, oy + 12, 4, 19, fHighlight);
+  px(ctx, ox + 50, oy + 12, 5, 19, fBase);
+  for (let i = 0; i < 16; i += 2) {
+    px(ctx, ox + 27 + Math.round(i * 1.45), oy + 27 - i, 4, 3, fLight);
+  }
+  // Dobradiças de ferro batido
+  px(ctx, ox + 20, oy + 14, 7, 3, '#1e293b');
+  px(ctx, ox + 21, oy + 15, 2, 1, '#cbd5e1');
+  px(ctx, ox + 20, oy + 25, 7, 3, '#1e293b');
+  px(ctx, ox + 21, oy + 26, 2, 1, '#cbd5e1');
+
+  // --- MOURÃO SUL (Base da porteira: oy+92..oy+124) ---
+  px(ctx, ox + 5, oy + 114, 22, 10, INK);
+  px(ctx, ox + 7, oy + 115, 18, 8, '#64748b');
+  px(ctx, ox + 8, oy + 115, 12, 4, '#94a3b8');
+  px(ctx, ox + 10, oy + 115, 5, 2, '#cbd5e1');
+  px(ctx, ox + 9, oy + 82, 14, 34, INK);
+  px(ctx, ox + 10, oy + 83, 12, 32, fBase);
+  px(ctx, ox + 11, oy + 83, 4, 31, fLight);
+  px(ctx, ox + 18, oy + 83, 3, 31, fDark);
+  px(ctx, ox + 7, oy + 79, 18, 5, INK);
+  px(ctx, ox + 8, oy + 80, 16, 3, fHighlight);
+  px(ctx, ox + 10, oy + 101, 12, 3, '#334155');
+  px(ctx, ox + 11, oy + 102, 3, 1, '#94a3b8');
+
+  // Folha Sul da Porteira (aberta para o lado de fora da estrada)
+  px(ctx, ox + 22, oy + 96, 34, 21, INK);
+  px(ctx, ox + 23, oy + 97, 32, 4, fLight);
+  px(ctx, ox + 23, oy + 101, 32, 3, fDark);
+  px(ctx, ox + 23, oy + 105, 32, 4, fBase);
+  px(ctx, ox + 23, oy + 109, 32, 3, fDark);
+  px(ctx, ox + 23, oy + 113, 32, 3, fBase);
+  px(ctx, ox + 24, oy + 97, 4, 19, fHighlight);
+  px(ctx, ox + 50, oy + 97, 5, 19, fBase);
+  for (let i = 0; i < 16; i += 2) {
+    px(ctx, ox + 27 + Math.round(i * 1.45), oy + 99 + i, 4, 3, fLight);
+  }
+  px(ctx, ox + 20, oy + 99, 7, 3, '#1e293b');
+  px(ctx, ox + 21, oy + 100, 2, 1, '#cbd5e1');
+  px(ctx, ox + 20, oy + 110, 7, 3, '#1e293b');
+  px(ctx, ox + 21, oy + 111, 2, 1, '#cbd5e1');
+
+  // Lanternas rurais nos dois mourões (brilham à noite ou no Domingo)
+  const lampGlow = isNight || isSunday;
+  [oy - 14, oy + 74].forEach((ly) => {
+    px(ctx, ox + 11, ly, 10, 8, INK);
+    px(ctx, ox + 12, ly + 1, 8, 6, lampGlow ? '#fde047' : '#94a3b8');
+    px(ctx, ox + 14, ly + 2, 4, 3, lampGlow ? '#fef9c3' : '#e2e8f0');
+    px(ctx, ox + 10, ly - 2, 12, 3, '#1e293b');
+    if (lampGlow) {
+      ctx.save();
+      ctx.fillStyle = isNight
+        ? 'rgba(253, 224, 71, 0.24)'
+        : 'rgba(253, 224, 71, 0.14)';
+      ctx.beginPath();
+      ctx.arc(ox + 16, ly + 4, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // Plaquinha de madeira rústica na entrada ("ESTRADA DA FEIRA") fixada no mourão norte
+  px(ctx, ox - 2, oy + 2, 36, 11, INK);
+  px(ctx, ox - 1, oy + 3, 34, 9, '#f6dfad');
+  px(ctx, ox - 1, oy + 3, 34, 2, '#fef3c7');
+  ctx.fillStyle = '#4a250d';
+  ctx.font = 'bold 6.5px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('PORTEIRA', ox + 16, oy + 10);
+
+  // Bandeirinhas festivas estendidas sobre a porteira nos dias de Feira de Domingo!
+  if (isSunday) {
+    const colors = ['#ef4444', '#facc15', '#38bdf8', '#4ade80', '#f472b6'];
+    const wave = Math.sin(timeSec * 4) * 1.5;
+    for (let i = 0; i < 6; i++) {
+      const fy = oy + 26 + i * 10;
+      const fx = ox + 14 + Math.round(Math.sin(i * 0.9 + timeSec * 3) * 2 + wave);
+      px(ctx, fx - 1, fy - 1, 7, 7, INK);
+      px(ctx, fx, fy, 5, 5, colors[i % colors.length]);
+      px(ctx, fx + 1, fy + 1, 2, 2, '#ffffff');
+    }
+  }
+}
+
+/**
+ * Desenha a Caminhonete Vermelha 32-Bit super detalhada e estilizada estacionada junto à porteira!
+ * Dimensão: 4x2 tiles (128x64 px), perfil clássico vintage voltado para a estrada da Feira de Domingo.
+ */
+export function drawSundayPickupTruck(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  isSunday: boolean,
+  timeSec: number,
+  isNight = false
+) {
+  const ox = tx * TILE_PX;
+  const oy = ty * TILE_PX;
+  // Vibração leve de motor ligado aos Domingos!
+  const engineBob = isSunday ? (Math.floor(timeSec * 12) % 2 === 0 ? 0 : -1) : 0;
+  const by = oy + engineBob;
+
+  // Sombra projetada no chão de terra batida
+  px(ctx, ox + 6, oy + 51, 116, 10, 'rgba(20, 12, 8, 0.34)');
+  px(ctx, ox + 12, oy + 49, 104, 13, 'rgba(20, 12, 8, 0.22)');
+
+  // Fumaça animada saindo do escapamento aos Domingos (motor ligado!)
+  if (isSunday) {
+    for (let i = 0; i < 3; i++) {
+      const p = (timeSec * 1.6 + i * 0.33) % 1;
+      const puffX = Math.round(ox + 2 - p * 16);
+      const puffY = Math.round(oy + 45 - p * 11 + Math.sin(timeSec * 6 + i) * 2);
+      const sz = Math.max(3, Math.round(7 - p * 3));
+      ctx.fillStyle = `rgba(241, 245, 249, ${(0.72 * (1 - p)).toFixed(2)})`;
+      ctx.fillRect(puffX, puffY, sz, sz);
+    }
+  }
+
+  // Cano de escapamento cromado atrás da roda traseira
+  px(ctx, ox + 3, by + 44, 9, 4, INK);
+  px(ctx, ox + 4, by + 45, 7, 2, '#94a3b8');
+
+  // --- CAÇAMBA TRASEIRA COM GRADE DE MADEIRA & CAIXOTES DA FEIRA ---
+  // Caixotes de colheita frescos dentro da caçamba
+  // Caixote esquerdo (Maçãs e Tomates vermelhos)
+  px(ctx, ox + 12, by + 13, 18, 13, INK);
+  px(ctx, ox + 13, by + 14, 16, 11, '#a16207');
+  px(ctx, ox + 14, by + 15, 14, 4, '#ca8a04');
+  px(ctx, ox + 14, by + 10, 5, 5, '#dc2626');
+  px(ctx, ox + 15, by + 11, 2, 2, '#fca5a5');
+  px(ctx, ox + 20, by + 9, 5, 6, '#ef4444');
+  px(ctx, ox + 21, by + 10, 2, 2, '#fecaca');
+  px(ctx, ox + 25, by + 11, 4, 4, '#16a34a');
+
+  // Caixote central (Milho dourado & Abóboras)
+  px(ctx, ox + 31, by + 11, 18, 15, INK);
+  px(ctx, ox + 32, by + 12, 16, 13, '#92400e');
+  px(ctx, ox + 33, by + 13, 14, 4, '#b45309');
+  px(ctx, ox + 33, by + 7, 7, 6, '#f97316');
+  px(ctx, ox + 35, by + 8, 3, 2, '#fdba74');
+  px(ctx, ox + 41, by + 8, 6, 5, '#facc15');
+  px(ctx, ox + 42, by + 9, 3, 2, '#fef08a');
+
+  // Toalha xadrez / lona festiva de feira no fundo da caçamba
+  px(ctx, ox + 49, by + 14, 10, 11, INK);
+  px(ctx, ox + 50, by + 15, 8, 9, '#fef3c7');
+  px(ctx, ox + 50, by + 15, 4, 4, '#dc2626');
+  px(ctx, ox + 54, by + 19, 4, 4, '#dc2626');
+
+  // Grade lateral de madeira rústica da caçamba (estacas + 2 tábuas horizontais)
+  px(ctx, ox + 9, by + 13, 4, 15, INK);
+  px(ctx, ox + 10, by + 14, 2, 13, '#b86f30');
+  px(ctx, ox + 29, by + 13, 4, 15, INK);
+  px(ctx, ox + 30, by + 14, 2, 13, '#b86f30');
+  px(ctx, ox + 53, by + 13, 4, 15, INK);
+  px(ctx, ox + 54, by + 14, 2, 13, '#b86f30');
+  // Tábuas horizontais da grade
+  px(ctx, ox + 8, by + 15, 50, 4, INK);
+  px(ctx, ox + 9, by + 16, 48, 2, '#deb06d');
+  px(ctx, ox + 8, by + 21, 50, 4, INK);
+  px(ctx, ox + 9, by + 22, 48, 2, '#c27834');
+
+  // --- CARROCERIA PRINCIPAL VERMELHA ESTILIZADA (Chassi, Caçamba, Cabine & Capô) ---
+  // Contorno externo escuro da carroceria baixa (caçamba + porta + capô)
+  px(ctx, ox + 8, by + 25, 112, 23, INK);
+  // Preenchimento base vermelho cereja vibrante
+  px(ctx, ox + 10, by + 27, 108, 19, '#dc2626');
+  // Brilho superior metálico ao longo da caçamba e capô
+  px(ctx, ox + 10, by + 27, 106, 4, '#ef4444');
+  px(ctx, ox + 11, by + 27, 46, 2, '#f87171');
+  // Capô dianteiro curvado e brilhante (x: 92..118)
+  px(ctx, ox + 92, by + 24, 25, 6, INK);
+  px(ctx, ox + 93, by + 25, 23, 5, '#dc2626');
+  px(ctx, ox + 94, by + 25, 20, 3, '#ef4444');
+  px(ctx, ox + 96, by + 26, 15, 1, '#fecaca');
+  // Sombra inferior da saia da carroceria
+  px(ctx, ox + 10, by + 42, 108, 4, '#991b1b');
+  px(ctx, ox + 10, by + 44, 108, 2, '#7f1d1d');
+
+  // Faixa estilizada vintage creme/branca de dois tons ao longo de toda a lateral!
+  px(ctx, ox + 10, by + 34, 107, 5, '#7f1d1d');
+  px(ctx, ox + 10, by + 35, 106, 3, '#fef3c7');
+  px(ctx, ox + 10, by + 35, 106, 1, '#ffffff');
+
+  // --- CABINE ARREDONDADA VINTAGE (x: 56..94, y: 6..28) ---
+  px(ctx, ox + 59, by + 6, 30, 22, INK);
+  px(ctx, ox + 56, by + 9, 38, 19, INK);
+  // Teto arredondado creme/vermelho brilhante
+  px(ctx, ox + 60, by + 7, 28, 4, '#ef4444');
+  px(ctx, ox + 62, by + 7, 22, 2, '#fca5a5');
+  px(ctx, ox + 58, by + 10, 34, 17, '#dc2626');
+  // Coluna traseira e dianteira da cabine
+  px(ctx, ox + 58, by + 11, 5, 16, '#b91c1c');
+  px(ctx, ox + 88, by + 11, 5, 16, '#b91c1c');
+
+  // Janela lateral panorâmica + para-brisa inclinado com reflexo azul céu
+  px(ctx, ox + 63, by + 11, 25, 13, INK);
+  px(ctx, ox + 64, by + 12, 23, 11, '#0284c7');
+  px(ctx, ox + 64, by + 12, 21, 8, '#38bdf8');
+  px(ctx, ox + 65, by + 12, 14, 5, '#7dd3fc');
+  // Reflexos diagonais brancos no vidro
+  px(ctx, ox + 67, by + 13, 3, 8, '#e0f2fe');
+  px(ctx, ox + 71, by + 13, 2, 6, '#ffffff');
+  // Divisória do vidro + volante estilizado dentro da cabine
+  px(ctx, ox + 81, by + 12, 2, 11, '#1e293b');
+  px(ctx, ox + 78, by + 19, 3, 4, '#334155');
+  // Retrovisor cromado lateral
+  px(ctx, ox + 87, by + 20, 5, 5, INK);
+  px(ctx, ox + 88, by + 21, 3, 3, '#e2e8f0');
+
+  // Recorte da porta, maçaneta cromada e estribo lateral
+  px(ctx, ox + 58, by + 26, 2, 19, '#7f1d1d');
+  px(ctx, ox + 89, by + 26, 2, 19, '#7f1d1d');
+  // Maçaneta cromada brilhante
+  px(ctx, ox + 62, by + 30, 7, 3, INK);
+  px(ctx, ox + 63, by + 31, 5, 1, '#f8fafc');
+  // Estribo cromado/escuro abaixo da porta
+  px(ctx, ox + 52, by + 46, 36, 4, INK);
+  px(ctx, ox + 53, by + 47, 34, 2, '#94a3b8');
+
+  // --- GRADE FRONTAL CROMADA, FARÓIS & PARA-CHOQUES ---
+  // Grade frontal cromada estilizada
+  px(ctx, ox + 115, by + 29, 6, 15, INK);
+  px(ctx, ox + 116, by + 30, 4, 13, '#cbd5e1');
+  px(ctx, ox + 116, by + 32, 4, 1, '#475569');
+  px(ctx, ox + 116, by + 35, 4, 1, '#475569');
+  px(ctx, ox + 116, by + 38, 4, 1, '#475569');
+  px(ctx, ox + 116, by + 41, 4, 1, '#475569');
+
+  // Farol dianteiro redondo cromado (aceso no Domingo ou à noite!)
+  const headlightOn = isSunday || isNight;
+  px(ctx, ox + 114, by + 27, 7, 7, INK);
+  px(ctx, ox + 115, by + 28, 5, 5, headlightOn ? '#fef08a' : '#e2e8f0');
+  px(ctx, ox + 116, by + 29, 3, 3, '#ffffff');
+  if (headlightOn) {
+    ctx.save();
+    ctx.fillStyle = isNight
+      ? 'rgba(254, 240, 138, 0.28)'
+      : 'rgba(254, 240, 138, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(ox + 121, by + 28);
+    ctx.lineTo(ox + 148, by + 18);
+    ctx.lineTo(ox + 148, by + 44);
+    ctx.lineTo(ox + 121, by + 33);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Lanterna traseira vermelha
+  px(ctx, ox + 8, by + 29, 4, 6, INK);
+  px(ctx, ox + 9, by + 30, 2, 4, '#fca5a5');
+  px(ctx, ox + 9, by + 31, 2, 2, '#ef4444');
+
+  // Para-choques cromados dianteiro e traseiro
+  px(ctx, ox + 5, by + 41, 7, 6, INK);
+  px(ctx, ox + 6, by + 42, 5, 4, '#cbd5e1');
+  px(ctx, ox + 6, by + 42, 5, 2, '#f8fafc');
+  px(ctx, ox + 116, by + 41, 8, 6, INK);
+  px(ctx, ox + 117, by + 42, 6, 4, '#cbd5e1');
+  px(ctx, ox + 117, by + 42, 6, 2, '#f8fafc');
+
+  // --- PARA-LAMAS ARQUEADOS & RODAS GRANDES ESTILIZADAS (Traseira & Dianteira) ---
+  const drawWheel = (wcx: number, wcy: number) => {
+    // Arco escuro da caixa de roda + vinco vermelho do para-lama
+    px(ctx, wcx - 12, wcy - 10, 24, 12, '#450a0a');
+    px(ctx, wcx - 13, wcy - 12, 26, 3, '#b91c1c');
+    px(ctx, wcx - 11, wcy - 13, 22, 2, '#f87171');
+    // Pneu robusto preto
+    px(ctx, wcx - 10, wcy - 8, 20, 20, INK);
+    px(ctx, wcx - 8, wcy - 10, 16, 24, INK);
+    px(ctx, wcx - 9, wcy - 7, 18, 18, '#1f2937');
+    px(ctx, wcx - 7, wcy - 9, 14, 22, '#1f2937');
+    // Faixa branca estilo clássico (whitewall)
+    px(ctx, wcx - 6, wcy - 5, 12, 14, '#e2e8f0');
+    px(ctx, wcx - 7, wcy - 4, 14, 12, '#e2e8f0');
+    // Calota prateada + miolo vermelho brilhante
+    px(ctx, wcx - 4, wcy - 3, 8, 10, '#94a3b8');
+    px(ctx, wcx - 5, wcy - 2, 10, 8, '#cbd5e1');
+    px(ctx, wcx - 2, wcy - 1, 4, 6, '#dc2626');
+    px(ctx, wcx - 3, wcy, 6, 4, '#ef4444');
+    px(ctx, wcx - 1, wcy, 2, 2, '#fef08a');
+  };
+
+  drawWheel(ox + 32, oy + 46);
+  drawWheel(ox + 100, oy + 46);
+
+  // --- PLAQUINHA FLUTUANTE NO DOMINGO ("FEIRA HOJE!") ---
+  if (isSunday) {
+    const floatY = Math.round(Math.sin(timeSec * 4.5) * 2.5);
+    const bx = ox + 64;
+    const tagY = oy - 12 + floatY;
+    px(ctx, bx - 44, tagY, 88, 14, INK);
+    px(ctx, bx - 43, tagY + 1, 86, 12, '#b91c1c');
+    px(ctx, bx - 43, tagY + 1, 86, 2, '#f87171');
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 8px "Pixelify Sans", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('★ FEIRA HOJE! ★', bx, tagY + 10);
+  }
+}
+
+
 

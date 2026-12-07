@@ -114,6 +114,9 @@ export function App() {
     handleMerchantClick,
     handleScareCrow,
     handleMerchantDeal,
+    handleSundayFairSell,
+    handleSundayFairSellAll,
+    handleSundayFairBuyOffer,
     handleCreateNewWorld,
     handleLoadSaveSlot,
     handleDeleteSaveSlot,
@@ -767,6 +770,9 @@ export function App() {
         onCollectGrove={handleCollectGrove}
         onCompleteOrder={handleCompleteOrder}
         onMerchantDeal={handleMerchantDeal}
+        onSundayFairSell={handleSundayFairSell}
+        onSundayFairSellAll={handleSundayFairSellAll}
+        onSundayFairBuyOffer={handleSundayFairBuyOffer}
         onSleepUntilMorning={handleSleepUntilMorning}
         onManualSave={handleManualSave}
         onSaveAndExitToHome={handleSaveAndExitToHome}

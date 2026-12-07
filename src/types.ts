@@ -445,6 +445,11 @@ export interface GameState {
   fishingStats?: FishingStatsState;
   workerRules?: WorkerRulesState;
   unlockedBuildings?: UnlockedBuildingsState;
+  sundayFair?: {
+    lastFairDay: number;
+    boughtOfferIds: string[];
+    totalFairSales: number;
+  };
   stats: {
     totalHarvested: number;
     totalEarned: number;
@@ -1560,6 +1565,7 @@ export type GameModalTab =
   | 'house'
   | 'settings'
   | 'merchant'
+  | 'sunday_fair'
   | 'sleep';
 
 export type ActiveModal = GameModalTab | 'mine' | 'fishing' | 'workbench' | null;

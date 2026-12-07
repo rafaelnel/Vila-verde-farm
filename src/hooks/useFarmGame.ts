@@ -74,6 +74,11 @@ import {
   performOvernightRollover,
   stepDaySimulationTick,
 } from '../game/simulation';
+import {
+  SundayFairOfferId,
+  getSundayFairFeaturedSeed,
+  getSundayFairUnitPrice,
+} from '../components/modals/SundayFairModal';
 
 const AUTO_SAVE_THROTTLE_MS = 5000;
 
@@ -1499,6 +1504,10 @@ export function useFarmGame() {
       }
       if (building.id === 'fishing_pier') {
         setActiveModal('fishing');
+        return;
+      }
+      if (building.id === 'sunday_truck') {
+        setActiveModal('sunday_fair');
         return;
       }
       if (building.id === 'well') {
@@ -3410,6 +3419,288 @@ export function useFarmGame() {
     ]
   );
 
+  const handleSundayFairSell = useCallback(
+    (productId: ProductId, amount: number | 'all') => {
+      const cal = getCalendarInfo(state.day);
+      if (cal.dayOfWeekIndex !== 6) {
+        showToast('A Feira de Domingo só abre aos Domingos!');
+        return;
+      }
+      const currentCount = state.inventory[productId] || 0;
+      if (currentCount <= 0) return;
+
+      const qty = amount === 'all' ? currentCount : Math.min(amount, currentCount);
+      const { unitPrice, isFeatured } = getSundayFairUnitPrice(state, productId);
+      const qEntry = state.qualityStock?.[productId] || { silver: 0, gold: 0 };
+      const goldSold = Math.min(qty, qEntry.gold);
+      const silverSold = Math.min(qty - goldSold, qEntry.silver);
+      const normalSold = Math.max(0, qty - goldSold - silverSold);
+      const totalEarned = Math.round(
+        normalSold * unitPrice + silverSold * unitPrice * 1.35 + goldSold * unitPrice * 1.8
+      );
+      const xpGain = Math.max(4, Math.round(qty * (isFeatured ? 5 : 3)));
+
+      sound.playCoin();
+      triggerPlayerAction('sell', 'Feira de Domingo');
+      const truck = generatedWorld.buildings.find((b) => b.id === 'sunday_truck');
+      if (truck) spawnPlotEffect(truck.tx + 2, truck.ty + 1, 'sell');
+      spawnFloatingText(
+        `+$${totalEarned}`,
+        'amber',
+        isFeatured
+          ? `Feira ★ Destaque! ${qty}x ${PRODUCTS[productId].name} (+${xpGain} XP)`
+          : `Feira de Domingo: ${qty}x ${PRODUCTS[productId].name} (+${xpGain} XP)`
+      );
+
+      setState((prev) => {
+        const curQty = prev.inventory[productId] || 0;
+        if (curQty <= 0) return prev;
+        const sellQty = amount === 'all' ? curQty : Math.min(amount, curQty);
+        const prevQ = prev.qualityStock?.[productId] || { silver: 0, gold: 0 };
+        const gSold = Math.min(sellQty, prevQ.gold);
+        const sSold = Math.min(sellQty - gSold, prevQ.silver);
+        const prog = addXpAndCoins(prev, xpGain, totalEarned);
+        const prevFair = prev.sundayFair || {
+          lastFairDay: prev.day,
+          boughtOfferIds: [],
+          totalFairSales: 0,
+        };
+        const next: GameState = {
+          ...prev,
+          coins: prog.coins,
+          xp: prog.xp,
+          level: prog.level,
+          farmerSkills: prev.farmerSkills
+            ? {
+                ...prev.farmerSkills,
+                skillPoints: prev.farmerSkills.skillPoints + prog.gainedSkillPoints,
+              }
+            : prev.farmerSkills,
+          inventory: { ...prev.inventory, [productId]: Math.max(0, curQty - sellQty) },
+          qualityStock: {
+            ...(prev.qualityStock || {}),
+            [productId]: {
+              gold: Math.max(0, prevQ.gold - gSold),
+              silver: Math.max(0, prevQ.silver - sSold),
+            },
+          },
+          weeklyFinance: prev.weeklyFinance
+            ? {
+                ...prev.weeklyFinance,
+                weekEarned: prev.weeklyFinance.weekEarned + totalEarned,
+              }
+            : prev.weeklyFinance,
+          sundayFair: {
+            lastFairDay: prev.day,
+            boughtOfferIds: prevFair.lastFairDay === prev.day ? prevFair.boughtOfferIds : [],
+            totalFairSales: prevFair.totalFairSales + totalEarned,
+          },
+          stats: { ...prev.stats, totalEarned: prev.stats.totalEarned + totalEarned },
+        };
+        setTimeout(() => flushAutoSaveNow(next), 0);
+        return next;
+      });
+    },
+    [
+      state,
+      generatedWorld.buildings,
+      showToast,
+      triggerPlayerAction,
+      spawnPlotEffect,
+      spawnFloatingText,
+      flushAutoSaveNow,
+    ]
+  );
+
+  const handleSundayFairSellAll = useCallback(() => {
+    const cal = getCalendarInfo(state.day);
+    if (cal.dayOfWeekIndex !== 6) {
+      showToast('A Feira de Domingo só abre aos Domingos!');
+      return;
+    }
+
+    let totalEarned = 0;
+    let totalSoldItems = 0;
+    let totalXpGain = 0;
+    const nextInv = { ...state.inventory };
+    const nextQuality = { ...(state.qualityStock || {}) };
+
+    (Object.keys(PRODUCTS) as ProductId[]).forEach((pid) => {
+      const qty = state.inventory[pid] || 0;
+      if (qty <= 0) return;
+      const { unitPrice, isFeatured } = getSundayFairUnitPrice(state, pid);
+      const qEntry = state.qualityStock?.[pid] || { silver: 0, gold: 0 };
+      const goldSold = Math.min(qty, qEntry.gold);
+      const silverSold = Math.min(qty - goldSold, qEntry.silver);
+      const normalSold = Math.max(0, qty - goldSold - silverSold);
+      totalEarned += Math.round(
+        normalSold * unitPrice + silverSold * unitPrice * 1.35 + goldSold * unitPrice * 1.8
+      );
+      totalSoldItems += qty;
+      totalXpGain += Math.max(3, Math.round(qty * (isFeatured ? 5 : 3)));
+      nextInv[pid] = 0;
+      nextQuality[pid] = { gold: 0, silver: 0 };
+    });
+
+    if (totalSoldItems === 0 || totalEarned <= 0) {
+      showToast('Sua caçamba está vazia! Colha itens na fazenda para vender na Feira.');
+      return;
+    }
+
+    sound.playCoin();
+    triggerPlayerAction('sell', 'Feira de Domingo');
+    const truck = generatedWorld.buildings.find((b) => b.id === 'sunday_truck');
+    if (truck) spawnPlotEffect(truck.tx + 2, truck.ty + 1, 'sell');
+    spawnFloatingText(
+      `+$${totalEarned}`,
+      'amber',
+      `Feira de Domingo: ${totalSoldItems} itens vendidos (+${totalXpGain} XP)`
+    );
+
+    setState((prev) => {
+      const prog = addXpAndCoins(prev, totalXpGain, totalEarned);
+      const prevFair = prev.sundayFair || {
+        lastFairDay: prev.day,
+        boughtOfferIds: [],
+        totalFairSales: 0,
+      };
+      const next: GameState = {
+        ...prev,
+        coins: prog.coins,
+        xp: prog.xp,
+        level: prog.level,
+        farmerSkills: prev.farmerSkills
+          ? {
+              ...prev.farmerSkills,
+              skillPoints: prev.farmerSkills.skillPoints + prog.gainedSkillPoints,
+            }
+          : prev.farmerSkills,
+        inventory: nextInv,
+        qualityStock: nextQuality,
+        weeklyFinance: prev.weeklyFinance
+          ? {
+              ...prev.weeklyFinance,
+              weekEarned: prev.weeklyFinance.weekEarned + totalEarned,
+            }
+          : prev.weeklyFinance,
+        sundayFair: {
+          lastFairDay: prev.day,
+          boughtOfferIds: prevFair.lastFairDay === prev.day ? prevFair.boughtOfferIds : [],
+          totalFairSales: prevFair.totalFairSales + totalEarned,
+        },
+        stats: { ...prev.stats, totalEarned: prev.stats.totalEarned + totalEarned },
+      };
+      setTimeout(() => flushAutoSaveNow(next), 0);
+      return next;
+    });
+  }, [
+    state,
+    generatedWorld.buildings,
+    showToast,
+    triggerPlayerAction,
+    spawnPlotEffect,
+    spawnFloatingText,
+    flushAutoSaveNow,
+  ]);
+
+  const handleSundayFairBuyOffer = useCallback(
+    (offerId: SundayFairOfferId) => {
+      const cal = getCalendarInfo(state.day);
+      if (cal.dayOfWeekIndex !== 6) {
+        showToast('As bancas especiais só abrem aos Domingos!');
+        return;
+      }
+
+      const boughtToday =
+        state.sundayFair?.lastFairDay === state.day
+          ? state.sundayFair.boughtOfferIds || []
+          : [];
+      if (boughtToday.includes(offerId)) {
+        showToast('Você já garantiu essa oferta na Feira de hoje!');
+        return;
+      }
+
+      const featuredSeedId = getSundayFairFeaturedSeed(state);
+      const featuredSeed = CROPS[featuredSeedId];
+      const seedPackPrice = Math.max(25, Math.round(featuredSeed.seedPrice * 6 * 0.65));
+
+      const price =
+        offerId === 'fair_seeds'
+          ? seedPackPrice
+          : offerId === 'fair_agro_kit'
+          ? 95
+          : 140;
+      const siloNeeded =
+        offerId === 'fair_seeds' ? 6 : offerId === 'fair_agro_kit' ? 13 : 0;
+
+      if (state.coins < price) {
+        showToast(`Moedas insuficientes! Você precisa de $${price}.`);
+        return;
+      }
+
+      const stDef = getStorageLevelDef(state.barnLevel);
+      const siloOcc = getSiloOccupancy(state);
+      if (siloNeeded > 0 && siloOcc.total + siloNeeded > stDef.siloCapacity) {
+        showToast(`Silo cheio! Precisa de ${siloNeeded} espaços livres no Silo.`);
+        return;
+      }
+
+      sound.playUpgrade();
+      const label =
+        offerId === 'fair_seeds'
+          ? `+6x Sementes de ${featuredSeed.name}`
+          : offerId === 'fair_agro_kit'
+          ? '+5 Adubos e +8 Rações'
+          : '+12 Madeira, +10 Pedra, +4 Cobre';
+
+      spawnFloatingText('Feira de Domingo!', 'emerald', label);
+
+      setState((prev) => {
+        const prevFair = prev.sundayFair || {
+          lastFairDay: prev.day,
+          boughtOfferIds: [],
+          totalFairSales: 0,
+        };
+        const prevIds = prevFair.lastFairDay === prev.day ? prevFair.boughtOfferIds : [];
+        const baseOres = prev.ores || { ...DEFAULT_ORES };
+        const next: GameState = {
+          ...prev,
+          coins: prev.coins - price,
+          seeds:
+            offerId === 'fair_seeds'
+              ? { ...prev.seeds, [featuredSeedId]: (prev.seeds[featuredSeedId] || 0) + 6 }
+              : prev.seeds,
+          fertilizerStock:
+            offerId === 'fair_agro_kit' ? prev.fertilizerStock + 5 : prev.fertilizerStock,
+          inventory:
+            offerId === 'fair_agro_kit'
+              ? {
+                  ...prev.inventory,
+                  animal_feed: (prev.inventory.animal_feed || 0) + 8,
+                }
+              : prev.inventory,
+          ores:
+            offerId === 'fair_materials'
+              ? {
+                  ...baseOres,
+                  wood: baseOres.wood + 12,
+                  stone: baseOres.stone + 10,
+                  copper: baseOres.copper + 4,
+                }
+              : prev.ores,
+          sundayFair: {
+            lastFairDay: prev.day,
+            boughtOfferIds: [...prevIds, offerId],
+            totalFairSales: prevFair.totalFairSales,
+          },
+        };
+        setTimeout(() => flushAutoSaveNow(next), 0);
+        return next;
+      });
+    },
+    [state, showToast, spawnFloatingText, flushAutoSaveNow]
+  );
+
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev;
@@ -3488,6 +3779,9 @@ export function useFarmGame() {
     handleMerchantClick,
     handleScareCrow,
     handleMerchantDeal,
+    handleSundayFairSell,
+    handleSundayFairSellAll,
+    handleSundayFairBuyOffer,
     handleCreateNewWorld,
     handleLoadSaveSlot,
     handleDeleteSaveSlot,
